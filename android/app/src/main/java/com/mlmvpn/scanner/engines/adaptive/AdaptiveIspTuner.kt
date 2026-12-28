@@ -105,8 +105,9 @@ object AdaptiveIspTuner {
 
     private val http by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(5, TimeUnit.SECONDS)
+            .connectTimeout(2500, TimeUnit.MILLISECONDS)
+            .readTimeout(3000, TimeUnit.MILLISECONDS)
+            .callTimeout(3800, TimeUnit.MILLISECONDS)
             .build()
     }
 

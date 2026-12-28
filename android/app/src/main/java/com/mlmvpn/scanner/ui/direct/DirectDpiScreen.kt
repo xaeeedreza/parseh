@@ -80,9 +80,11 @@ fun DirectDpiScreen(onBack: () -> Unit) {
     val vpnPhase by MyVpnService.connectionPhaseFlow.collectAsState()
     val vpnNode by MyVpnService.connectedNodeIdFlow.collectAsState()
 
-    val isVpnActive = vpnNode == DirectDpiEngine.NODE_ID && vpnPhase == MyVpnService.Phase.CONNECTED
+    val isOursVpn = vpnNode == DirectDpiEngine.NODE_ID
+    val isVpnActive = isOursVpn && vpnPhase == MyVpnService.Phase.CONNECTED
     val isActive = st.running && (st.proxyOnly || isVpnActive)
     var busy by remember { mutableStateOf(false) }
+    val isConnecting = busy || (isOursVpn && vpnPhase == MyVpnService.Phase.CONNECTING)
     var pendingXrayCfg by remember { mutableStateOf<String?>(null) }
 
     val initDnstt = remember { DirectDpiEngine.getDnsttConfig(context) }
@@ -117,9 +119,9 @@ fun DirectDpiScreen(onBack: () -> Unit) {
     }
 
     fun toggleConnection() {
-        if (st.running || vpnNode == DirectDpiEngine.NODE_ID) {
+        if (st.running || isOursVpn || busy) {
             DirectDpiEngine.stopProcessOnly()
-            if (vpnNode == DirectDpiEngine.NODE_ID) {
+            if (isOursVpn) {
                 SafeStart.service(context, Intent(context, MyVpnService::class.java).apply { action = "STOP" })
             }
             busy = false
@@ -176,7 +178,7 @@ fun DirectDpiScreen(onBack: () -> Unit) {
                     color = if (isActive) ParsehTurquoise.copy(alpha = 0.7f) else ParsehGold.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(22.dp),
                 )
-                .clickable(enabled = !busy) { toggleConnection() }
+                .clickable { toggleConnection() }
                 .padding(20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +189,7 @@ fun DirectDpiScreen(onBack: () -> Unit) {
                         .background(if (isActive) ParsehTurquoise.copy(alpha = 0.22f) else ParsehGold.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (busy) {
+                    if (isConnecting) {
                         CircularProgressIndicator(modifier = Modifier.size(26.dp), color = ParsehTurquoise, strokeWidth = 2.5.dp)
                     } else {
                         Icon(
@@ -202,8 +204,8 @@ fun DirectDpiScreen(onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            isActive -> "ضد فیلتر مستقیم فعال است"
-                            busy -> "در حال آماده‌سازی هسته بومی..."
+                            isActive -> "ضد فیلتر مستقیم فعال است (لمس برای قطع)"
+                            isConnecting -> "در حال آماده‌سازی… (لمس برای لغو)"
                             else -> "اتصال مستقیم بدون سرور"
                         },
                         color = Color.White,
