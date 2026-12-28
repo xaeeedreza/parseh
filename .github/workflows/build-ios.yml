@@ -19,10 +19,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Go & XcodeGen
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
+      - name: Install prebuilt XcodeGen (avoid slow Homebrew source builds)
         run: |
-          brew install xcodegen go
           echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          curl -fsSL -o /tmp/xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip"
+          rm -rf /tmp/xg && mkdir -p /tmp/xg
+          unzip -q /tmp/xcodegen.zip -d /tmp/xg
+          XG_BIN="$(find /tmp/xg -path '*/bin/xcodegen' -type f | head -n 1)"
+          if [ -z "$XG_BIN" ]; then echo "xcodegen binary not found in archive"; exit 1; fi
+          XG_DIR="$(dirname "$(dirname "$XG_BIN")")"
+          sudo mkdir -p /usr/local/bin /usr/local/share
+          sudo cp "$XG_BIN" /usr/local/bin/xcodegen
+          if [ -d "$XG_DIR/share/xcodegen" ]; then sudo cp -R "$XG_DIR/share/xcodegen" /usr/local/share/; fi
+          sudo chmod +x /usr/local/bin/xcodegen
+          xcodegen --version
+          rm -rf /tmp/xg /tmp/xcodegen.zip
 
       - name: Validate & normalize Info.plist and entitlements
         working-directory: ios
