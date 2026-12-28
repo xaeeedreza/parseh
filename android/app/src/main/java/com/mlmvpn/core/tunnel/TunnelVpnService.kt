@@ -2018,15 +2018,12 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
             tunnel.startTunneling(serverEntries)
             ConnectionLog.record("Psiphon tunnel starting...")
             armLadderTimer()
-        } catch (e: Exception) {
-            ConnectionLog.record("Psiphon start failed: ${e.message}")
-            activeSocksPort = 0
-            // Nothing is armed at this point — the exception happened before
-            // armLadderTimer(), so no watchdog and no onExiting() will ever fire.
-            // Without stopping here the service sits on "Connecting…" forever with
-            // a live TUN and no tunnel behind it.
-            failAndStop(e.message ?: "Psiphon could not start")
-        }
+            } catch (t: Throwable) {
+                if (t is InterruptedException) throw t
+                ConnectionLog.record("Psiphon start failed: ${t.message}")
+                activeSocksPort = 0
+                failAndStop(t.message ?: "Psiphon could not start")
+            }
     }
 
     /** «روش ۲ از ۴: آی‌پی تمیز — تا ۴۵ ثانیه»: the line under the dial while the ladder walks. */
@@ -2706,8 +2703,9 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
                 // The one place that means "the user wants this off". Auto-reconnect
                 // reads this latch and stays out of the way.
                 userInitiatedStop.set(true)
+                stopRequested.set(true)
                 cancelAutoReconnect()
-                stopTunnel()
+                Thread({ runCatching { stopTunnel(notify = true, teardownService = true) } }, "tun-disconnect").start()
             }
             ACTION_GEPH_APPLY -> {
                 if (gephMode && connected.get() && !stopRequested.get()) {
@@ -3511,16 +3509,14 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
                 repostNotification()
                 startTrafficPolling()
                 startWatchdog()
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
+                if (t is InterruptedException) throw t
                 stopTorProgressPolling()
-                ConnectionLog.record("Tor start failed: ${e.message}")
-                TorManager.stop()
-                // The outer leg is the service's to stop; TorManager only owns tor
-                // and its PT. Left running it would hold the core and make the next
-                // connect fail with "already running".
-                if (chained) stopOuterLeg()
+                ConnectionLog.record("Tor start failed: ${t.message}")
+                runCatching { TorManager.stop() }
+                if (chained) runCatching { stopOuterLeg() }
                 chainMode = false
-                failAndStop(e.message ?: "Tor start failed")
+                failAndStop(t.message ?: "Tor start failed")
             }
         }
     }
@@ -3602,12 +3598,13 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
                 startWatchdog()
                 com.mlmvpn.core.warp.WarpVia.register(WARP_VIA_CFWARP, com.mlmvpn.core.warp.CfWarpEngine.SOCKS_PORT)
                 if (cfwarpFront) startIpv4ExitSession(SocksFront.FRONT_PORT, com.mlmvpn.core.warp.CfWarpEngine.SOCKS_PORT)
-            } catch (e: Exception) {
-                ConnectionLog.record("WARP start failed: ${e.message}")
+            } catch (t: Throwable) {
+                if (t is InterruptedException) throw t
+                ConnectionLog.record("WARP start failed: ${t.message}")
                 com.mlmvpn.core.warp.CfWarpEngine.onUnexpectedExit = null
-                com.mlmvpn.scanner.tun.Tun2proxyClient.stop(this)
-                com.mlmvpn.core.warp.CfWarpEngine.stop()
-                failAndStop(e.message ?: getString(R.string.cfwarp_no_endpoint))
+                runCatching { com.mlmvpn.scanner.tun.Tun2proxyClient.stop(this) }
+                runCatching { com.mlmvpn.core.warp.CfWarpEngine.stop() }
+                failAndStop(t.message ?: getString(R.string.cfwarp_no_endpoint))
             }
         }
     }
@@ -3625,6 +3622,52 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
         val share = com.mlmvpn.scanner.lan.LanShare.sharingActive(this)
         val nat64 = com.mlmvpn.core.warp.Nat64Exits
         if (nat64.isDirect(this)) {
+            val tuner = com.mlmvpn.scanner.engines.adaptive.AdaptiveIspTuner
+            val pinnedNow = com.mlmvpn.core.warp.CfWarpEngine.consumeNextPeerOverride()
+            val lastGood = com.mlmvpn.core.warp.CfWarpEngine.lastWorkingPeer(this)
+            // Auto-discover working stealth endpoints first (especially critical on TCI/Mokhaberat)
+            val discovered = buildList {
+                if (!pinnedNow.isNullOrBlank()) add(pinnedNow)
+                if (lastGood.isNotBlank() && lastGood !in this) add(lastGood)
+                tuner.state.value.workingEndpoints
+                    .filter { it.kind == "WARP" }
+                    .map { it.address }
+                    .forEach { if (it !in this) add(it) }
+                tuner.state.value.bestWarpEndpoint.takeIf { it.isNotBlank() }?.let {
+                    if (it !in this) add(it)
+                }
+            }.ifEmpty {
+                runCatching {
+                    kotlinx.coroutines.runBlocking {
+                        tuner.runSilentTune(this@TunnelVpnService, force = true)
+                    }.workingEndpoints.filter { it.kind == "WARP" }.map { it.address }
+                }.getOrDefault(emptyList())
+            }.take(5)
+
+            if (com.mlmvpn.core.warp.CfWarpEngine.autoDiscoverEnabled(this) && discovered.isNotEmpty()) {
+                for ((i, peer) in discovered.withIndex()) {
+                    if (stopRequested.get()) return null
+                    ConnectionLog.record("WARP: trying discovered endpoint ${i + 1}/${discovered.size} ($peer)")
+                    sendStatus(
+                        STATUS_CONNECTING,
+                        tr("وارپ: آزمایش اندپوینت کشف‌شده $peer (${i + 1}/${discovered.size})…",
+                            "WARP: trying discovered endpoint $peer (${i + 1}/${discovered.size})…"),
+                        12 + i * 12,
+                    )
+                    com.mlmvpn.core.warp.CfWarpEngine.start(this, share, peer = peer)
+                    val trace = com.mlmvpn.core.warp.CfWarpEngine.awaitVerified(
+                        24_000L, cancelled = { stopRequested.get() },
+                    ) { percent, text -> sendStatus(STATUS_CONNECTING, text, percent) }
+                    if (trace != null) {
+                        com.mlmvpn.core.warp.CfWarpEngine.rememberWorkingPeer(this, peer)
+                        return trace
+                    }
+                    ConnectionLog.record("WARP: discovered endpoint $peer carried nothing; trying next")
+                }
+            }
+
+            if (stopRequested.get()) return null
+            // Final fallback: let Aether run its full internal prober scan
             com.mlmvpn.core.warp.CfWarpEngine.start(this, share, peer = null)
             return com.mlmvpn.core.warp.CfWarpEngine.awaitVerified(
                 CFWG_CONNECT_BUDGET_MS, cancelled = { stopRequested.get() },
@@ -4231,13 +4274,14 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
                 repostNotification()
                 startLanternMonitor()
                 startWatchdog()
-            } catch (e: Exception) {
-                ConnectionLog.record("Lantern start failed: ${e.message}")
+            } catch (t: Throwable) {
+                if (t is InterruptedException) throw t
+                ConnectionLog.record("Lantern start failed: ${t.message}")
                 L.onUnexpectedExit = null
-                com.mlmvpn.scanner.tun.Tun2proxyClient.stop(this)
-                L.setError(e.message ?: "")
-                L.stop()
-                failAndStop(e.message ?: tr("لنترن وصل نشد.", "Lantern did not connect."))
+                runCatching { com.mlmvpn.scanner.tun.Tun2proxyClient.stop(this) }
+                runCatching { L.setError(t.message ?: "") }
+                runCatching { L.stop() }
+                failAndStop(t.message ?: tr("لنترن وصل نشد.", "Lantern did not connect."))
             }
         }
     }
@@ -6131,6 +6175,12 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
         }
 
         if (notify && !connected.get()) sendStatus(STATUS_DISCONNECTED)
+        connected.set(false)
+        vpnModeActive.set(false)
+        activeSocksPort = 0
+        runCatching { tun?.close() }
+        tun = null
+        if (teardownService) leaveForeground()
     }
 
     private fun rebuildKillSwitchVpn() {
@@ -6602,6 +6652,7 @@ class TunnelVpnService : VpnService(), TunnelEngine.CoreCallback, PsiphonTunnel.
         val gen = foregroundGen.get()
         Thread({
             if (foregroundGen.get() != gen) return@Thread
+            runCatching { getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             if (foregroundGen.get() == gen) stopSelf()
         }, "tun-leave-fg").start()

@@ -131,18 +131,22 @@ fun ParsehMatrixScreen(
     fun connectNode(node: ParsehMatrixEngine.MatrixNode) {
         ScanGuard.run(ScanGuard.Reason.CONNECT_VPN) {
             val payload = ParsehMatrixEngine.buildNodePayloadForVpnService(context, node, LocalPort.get(context))
-            val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
-            if (prep != null) {
-                pendingPayload = payload
-                vpnPrepare.launch(prep)
-            } else {
+            if (NetworkSettings.proxyMode(context)) {
                 startVpn(payload)
+            } else {
+                val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
+                if (prep != null) {
+                    pendingPayload = payload
+                    vpnPrepare.launch(prep)
+                } else {
+                    startVpn(payload)
+                }
             }
         }
     }
 
     fun toggleSmartRace() {
-        if (isActive) {
+        if (isActive || (isOurs && vpnPhase == MyVpnService.Phase.CONNECTING)) {
             SafeStart.service(context, Intent(context, MyVpnService::class.java).apply { action = "STOP" })
             return
         }
@@ -211,7 +215,7 @@ fun ParsehMatrixScreen(
         ) {
             // Hero Discovery Radar Card
             item(key = "hero") {
-                HarmonyServiceCard(active = isActive, onClick = { if (!st.racing && !st.loading) toggleSmartRace() }) {
+                HarmonyServiceCard(active = isActive, onClick = { toggleSmartRace() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier

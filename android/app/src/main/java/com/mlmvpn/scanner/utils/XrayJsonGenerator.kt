@@ -447,32 +447,17 @@ object XrayJsonGenerator {
         // version of this switch (remove the fingerprint, set a cipher list) did nothing.
         CfUnfilter.shape(stream, config, tlsUnfilter)
         if (tlsUnfilter) com.mlmvpn.scanner.engines.cfnet.CfNetManager.current()?.apply(stream, config, stage)
-        // Actively apply tuned ClientHello fragmentation on strict ISPs (e.g. TCI / Mokhaberat)
-        // when no explicit finalmask or ECH is already present, so Instagram/media streams don't stall.
+        // Actively apply verified ClientHello fragmentation (CfShape schema) on strict ISPs
+        // (e.g. TCI / Mokhaberat) only on transports that tolerate TCP hello fragmentation.
         if (
             com.mlmvpn.scanner.engines.adaptive.AdaptiveIspTuner.shouldAutoFragment() &&
             !CfUnfilter.isLocalFront(config) &&
             config.tls.equals("tls", ignoreCase = true) &&
             config.ech.isBlank() &&
-            !stream.has("finalmask")
+            !stream.has("finalmask") &&
+            config.network.lowercase() in setOf("ws", "websocket", "httpupgrade", "xhttp", "splithttp", "tcp")
         ) {
-            stream.put(
-                "finalmask",
-                JSONObject().put(
-                    "tcp",
-                    JSONArray().put(
-                        JSONObject()
-                            .put("type", "fragment")
-                            .put(
-                                "settings",
-                                JSONObject()
-                                    .put("packets", "tlshello")
-                                    .put("lengths", JSONArray().put("20").put("80"))
-                                    .put("delays", JSONArray().put("10").put("20"))
-                            )
-                    )
-                )
-            )
+            stream.put("finalmask", CfUnfilter.finalMask())
         }
         if (CfUnfilter.isLocalFront(config)) CfUnfilter.shapeForLocalFront(stream)
         return stream
@@ -708,10 +693,30 @@ object XrayJsonGenerator {
         val servers = JSONArray()
         val isXhttp = config.network == "xhttp"
 
+        val directDns = JSONObject()
+        directDns.put("address", backendDns)
+        val directDomains = JSONArray()
+        val hosts = setOf(config.address, config.wsHost, config.sni).filter { it.isNotEmpty() }
+        hosts.forEach { directDomains.put(it) }
+        directDns.put("domains", directDomains)
+        // Restrict the direct resolver to the worker/server host so it resolves bootstrap addresses
+        // BEFORE smart-dns-hub or remote DoH runs (prevents proxy DNS bootstrap deadlocks!).
+        directDns.put("skipFallback", true)
+        servers.put(directDns)
+
         // Google's names: through the tunnel, IPv4 only. The lookup googleV4 depends on.
         if (googleV4) servers.put(googleDnsServer())
         // User-selected Smart DNS Hub profile (Iranian Fast, Anti-Sanction, Global DoH, or Custom)
         val smartDns = smartDnsOverride?.takeIf { it.isNotBlank() }
+        val smartDnsIsIranPlain = smartDns != null && !smartDns.startsWith("https://") && !smartDns.startsWith("tls://") && (
+            smartDns.startsWith("178.22.122.") || smartDns.startsWith("185.51.200.") ||
+                smartDns.startsWith("10.202.10.") || smartDns.startsWith("78.157.42.") ||
+                smartDns.startsWith("185.55.225.") || smartDns.startsWith("185.55.226.") ||
+                smartDns.startsWith("91.92.255.") || smartDns.startsWith("181.41.194.") ||
+                smartDns.startsWith("85.15.1.") || smartDns.startsWith("94.232.174.") ||
+                smartDns.startsWith("185.143.232.") || smartDns.startsWith("91.99.101.") ||
+                smartDns.startsWith("217.218.") || smartDns.startsWith("194.225.62.")
+            )
         if (smartDns != null) {
             servers.put(JSONObject().apply {
                 put("address", smartDns)
@@ -719,7 +724,7 @@ object XrayJsonGenerator {
             })
         }
 
-        // For xhttp (MLM / CF-worker) configs, resolve everything EXCEPT the worker's own host
+        // For xhttp (CF-worker) configs, resolve everything EXCEPT the worker's own host
         // through an encrypted DoH server that egresses via the proxy (see the remote-dns routing
         // rule below). This closes the DNS leak where real-domain lookups previously went out over
         // the user's real IP as plaintext UDP:53. Only xhttp is changed; ws/others are untouched.
@@ -738,17 +743,6 @@ object XrayJsonGenerator {
                 put("tag", "sanction-tunnel-dns")
             })
         }
-
-        val directDns = JSONObject()
-        directDns.put("address", backendDns)
-        val directDomains = JSONArray()
-        val hosts = setOf(config.address, config.wsHost, config.sni).filter { it.isNotEmpty() }
-        hosts.forEach { directDomains.put(it) }
-        directDns.put("domains", directDomains)
-        // Restrict the direct resolver to the worker host only so it can't serve (and leak)
-        // general domains as a fallback — those must go through the DoH/proxy path.
-        if (isXhttp) directDns.put("skipFallback", true)
-        servers.put(directDns)
 
         servers.put("fakedns")
 
@@ -806,6 +800,13 @@ object XrayJsonGenerator {
             put("port", 53)
             put("outboundTag", "dns-out")
         })
+        if (smartDns != null) {
+            rules.put(JSONObject().apply {
+                put("type", "field")
+                put("inboundTag", JSONArray().put("smart-dns-hub"))
+                put("outboundTag", if (smartDnsIsIranPlain) "direct" else "proxy")
+            })
+        }
         // xhttp only: send the DoH resolver's own traffic through the proxy so real-domain
         // lookups are encrypted and tunneled (no DNS leak). DoH is HTTPS/443, so it never
         // matches the port-53 direct rule below.

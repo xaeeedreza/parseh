@@ -124,9 +124,9 @@ object Ios {
      */
     val CardOverWallpaper: Color
         @Composable get() = if (Appearance.isDark()) {
-            Color(0xFF1C1C1E).copy(alpha = 0.82f)
+            Color(0xFF0A4DA2).copy(alpha = 0.42f)
         } else {
-            Color(0xFF48484A).copy(alpha = 0.62f)
+            Color(0xFFFFFFFF).copy(alpha = 0.22f)
         }
 
     /**
@@ -173,7 +173,7 @@ object Ios {
         @Composable get() = if (Appearance.isDark()) Color(0xFFFF453A) else Color(0xFFFF3B30)
 
     val Blue: Color
-        @Composable get() = if (Appearance.isDark()) Color(0xFF00D2C6) else Color(0xFF00B8AD)
+        @Composable get() = if (Appearance.isDark()) Color(0xFF00E5FF) else Color(0xFF0A59F7)
     val Green: Color
         @Composable get() = if (Appearance.isDark()) Color(0xFF32D74B) else Color(0xFF34C759)
     val Indigo: Color

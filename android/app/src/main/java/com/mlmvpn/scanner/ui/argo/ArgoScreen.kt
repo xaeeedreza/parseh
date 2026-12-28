@@ -78,6 +78,7 @@ fun ArgoScreen(onBack: () -> Unit) {
 
     var bridgeInput by remember { mutableStateOf("") }
     var pendingUri by remember { mutableStateOf<String?>(null) }
+    var connectJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val ParsehTurquoise = Color(0xFF00D2C6)
     val ParsehGold = Color(0xFFF5AF4B)
@@ -103,31 +104,42 @@ fun ArgoScreen(onBack: () -> Unit) {
     }
 
     fun connectArgo(target: ArgoEngine.ArgoEndpoint? = null) {
-        if (isActive && target == null) {
+        if ((isActive || isConnecting) && target == null) {
+            connectJob?.cancel()
+            connectJob = null
+            ArgoEngine.cancelConnect()
             SafeStart.service(context, Intent(context, MyVpnService::class.java).apply { action = "STOP" })
             return
         }
         ScanGuard.run(ScanGuard.Reason.CONNECT_VPN) {
-            scope.launch {
+            connectJob?.cancel()
+            connectJob = scope.launch {
                 val res = ArgoEngine.connectBestOrTarget(context, target)
                 if (res == null) {
-                    Toast.makeText(context, "اتصال آرگو برقرار نشد؛ سنجش پل‌ها یا افزودن پل جدید را امتحان کنید", Toast.LENGTH_LONG).show()
+                    if (st.connectingHost == null && !st.statusMessage.contains("لغو")) {
+                        Toast.makeText(context, "اتصال آرگو برقرار نشد؛ سنجش پل‌ها یا افزودن پل جدید را امتحان کنید", Toast.LENGTH_LONG).show()
+                    }
                     return@launch
                 }
                 val uri = res.second
-                val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
-                if (prep != null) {
-                    pendingUri = uri
-                    vpnPrepare.launch(prep)
-                } else {
+                val proxyOnly = NetworkSettings.proxyMode(context)
+                if (proxyOnly) {
                     startVpn(uri)
+                } else {
+                    val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
+                    if (prep != null) {
+                        pendingUri = uri
+                        vpnPrepare.launch(prep)
+                    } else {
+                        startVpn(uri)
+                    }
                 }
             }
         }
     }
 
     IosScreen(
-        title = "آرگو VPN (پل‌ها و فالکن)",
+        title = "آرگو VPN",
         onBack = onBack,
     ) {
         // Hero card
@@ -147,7 +159,7 @@ fun ArgoScreen(onBack: () -> Unit) {
                     color = if (isActive) ParsehTurquoise.copy(alpha = 0.7f) else ParsehGold.copy(alpha = 0.38f),
                     shape = RoundedCornerShape(22.dp),
                 )
-                .clickable(enabled = !isConnecting) { connectArgo(null) }
+                .clickable { connectArgo(null) }
                 .padding(20.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -173,8 +185,8 @@ fun ArgoScreen(onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            isActive -> "آرگو پرسه متصل است"
-                            isConnecting -> "در حال احراز هویت RSA-OAEP آرگو..."
+                            isActive -> "آرگو پرسه متصل است (لمس برای قطع)"
+                            isConnecting -> "در حال اتصال آرگو… (لمس برای لغو)"
                             else -> "اتصال هوشمند آرگو VPN"
                         },
                         color = Color.White,

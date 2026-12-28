@@ -112,12 +112,16 @@ fun MultiHopScreen(onBack: () -> Unit) {
                     Toast.makeText(context, "ساخت زنجیره ناموفق بود؛ گزینه‌های پل را بررسی کنید", Toast.LENGTH_LONG).show()
                     return@launch
                 }
-                val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
-                if (prep != null) {
-                    pendingJson = cfg
-                    vpnPrepare.launch(prep)
-                } else {
+                if (NetworkSettings.proxyMode(context)) {
                     startChain(cfg)
+                } else {
+                    val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
+                    if (prep != null) {
+                        pendingJson = cfg
+                        vpnPrepare.launch(prep)
+                    } else {
+                        startChain(cfg)
+                    }
                 }
             }
         }
@@ -158,7 +162,7 @@ fun MultiHopScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                HarmonyServiceCard(active = isActive, onClick = { if (!st.busy) toggleChain() }) {
+                HarmonyServiceCard(active = isActive, onClick = { toggleChain() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier

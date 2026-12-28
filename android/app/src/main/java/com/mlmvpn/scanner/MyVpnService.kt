@@ -296,6 +296,9 @@ class MyVpnService : VpnService() {
             if (expected != null && expected != activeGameSessionId) return START_NOT_STICKY
             connectedNodeId = null
             isRunning = false
+            runtimeSocksPort = 0
+            runtimeControlSocksPort = 0
+            sniSessionFlow.value = false
             connectionPhaseFlow.value = Phase.IDLE
             lastConnectIntent = null
             lostNetworkWhileConnected = false

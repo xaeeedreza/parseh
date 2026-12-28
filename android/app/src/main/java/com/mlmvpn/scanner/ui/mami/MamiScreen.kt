@@ -108,12 +108,16 @@ fun MamiScreen(
 
     fun connectUri(uri: String) {
         ScanGuard.run(ScanGuard.Reason.CONNECT_VPN) {
-            val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
-            if (prep != null) {
-                pendingUri = uri
-                vpnPrepare.launch(prep)
-            } else {
+            if (NetworkSettings.proxyMode(context)) {
                 startVpn(uri)
+            } else {
+                val prep = try { VpnService.prepare(context) } catch (_: Exception) { null }
+                if (prep != null) {
+                    pendingUri = uri
+                    vpnPrepare.launch(prep)
+                } else {
+                    startVpn(uri)
+                }
             }
         }
     }
@@ -185,7 +189,7 @@ fun MamiScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                HarmonyServiceCard(active = isActive, onClick = { if (!st.busy) toggleConnect() }) {
+                HarmonyServiceCard(active = isActive, onClick = { toggleConnect() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier

@@ -66,9 +66,11 @@ object ActiveEngines {
         // Keyed on every input, so the set is rebuilt when an engine changes and NOT on the many
         // other recompositions the board goes through -- a drag re-runs the grid on every touch
         // move, and `xrayHome` reads preferences and parses the saved-server list.
-        val tunnelId = tunnel.active?.id?.takeIf { tunnel.stage == TunnelStage.RUNNING }
-        return remember(tunnelId, xrayRunning, xrayNode, sniSession, openvpn.phase, openvpn.profileId, amzServer, windscribe) {
-            compute(context, tunnelId, xrayRunning, xrayNode, sniSession, openvpn.phase, amzServer, openvpn.profileId)
+        val tunnelId = (tunnel.handedOverFrom ?: tunnel.active)?.id?.takeIf { tunnel.stage == TunnelStage.RUNNING }
+        val xrayPhase by MyVpnService.connectionPhaseFlow.collectAsState()
+        val xrayActuallyUp = xrayRunning && xrayPhase == MyVpnService.Phase.CONNECTED
+        return remember(tunnelId, xrayActuallyUp, xrayNode, sniSession, openvpn.phase, openvpn.profileId, amzServer, windscribe) {
+            compute(context, tunnelId, xrayActuallyUp, xrayNode, sniSession, openvpn.phase, amzServer, openvpn.profileId)
         }
     }
 
@@ -78,10 +80,12 @@ object ActiveEngines {
      */
     fun idsNow(context: Context): Set<String> {
         val tunnel = TunnelController.state.value
+        val xrayActuallyUp = MyVpnService.isRunningFlow.value &&
+            MyVpnService.connectionPhaseFlow.value == MyVpnService.Phase.CONNECTED
         return compute(
             context,
-            tunnel.active?.id?.takeIf { tunnel.stage == TunnelStage.RUNNING },
-            MyVpnService.isRunningFlow.value,
+            (tunnel.handedOverFrom ?: tunnel.active)?.id?.takeIf { tunnel.stage == TunnelStage.RUNNING },
+            xrayActuallyUp,
             MyVpnService.connectedNodeIdFlow.value,
             MyVpnService.sniSessionFlow.value,
             com.mlmvpn.scanner.openvpn.OpenVpnRuntime.connection.value.phase,

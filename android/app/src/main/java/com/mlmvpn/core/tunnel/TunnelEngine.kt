@@ -52,6 +52,7 @@ object TunnelEngine {
      * addresses before there is a descriptor to hand back down.
      */
     fun prepare(config: String): TunnelAddresses {
+        if (!isAvailable) error("The native tunnel core is not available on this device.")
         // Iran filters the WARP registration API. When the user has set up the identity relay,
         // the identity is made through their own Worker and saved where the core loads it, so
         // the core never has to reach the filtered host. See WarpIdRelay.
@@ -74,20 +75,36 @@ object TunnelEngine {
         )
     }
 
-    fun start(config: String, tunFd: Int): Int { coreEnv(config); return nativeStart(config, tunFd) }
+    fun start(config: String, tunFd: Int): Int {
+        if (!isAvailable) return -1
+        coreEnv(config)
+        return runCatching { nativeStart(config, tunFd) }.getOrDefault(-1)
+    }
 
-    fun startProxy(config: String): Int { coreEnv(config); return nativeStartProxy(config) }
+    fun startProxy(config: String): Int {
+        if (!isAvailable) return -1
+        coreEnv(config)
+        return runCatching { nativeStartProxy(config) }.getOrDefault(-1)
+    }
 
     /** Dedicated Scout process only: identity provisioning and file ownership belong to its caller. */
     fun prepareForProbe(config: String) {
+        if (!isAvailable) error("probe_core_unavailable")
         probeEnv(config)
         check(nativePrepare(config) == 0) { "probe_prepare_failed" }
     }
 
-    fun startProxyForProbe(config: String): Int { probeEnv(config); return nativeStartProxy(config) }
+    fun startProxyForProbe(config: String): Int {
+        if (!isAvailable) return -1
+        probeEnv(config)
+        return runCatching { nativeStartProxy(config) }.getOrDefault(-1)
+    }
 
     /** Never calls the normal stop hook, which seals the live VPN's identity directory. */
-    fun stopForProbe(): Int = nativeStop()
+    fun stopForProbe(): Int {
+        if (!isAvailable) return 0
+        return runCatching { nativeStop() }.getOrDefault(0)
+    }
 
     private fun probeEnv(config: String) {
         coreEnv(config)
@@ -136,22 +153,26 @@ object TunnelEngine {
      * the service already knows the user asked to stop.
      */
     fun stop(): Int {
-        if (preparing) {
-            Thread({ try { nativeStop() } finally { com.mlmvpn.core.warp.WarpIdRelay.onCoreStop() } }, "core-stop").start()
+        if (!isAvailable) {
+            runCatching { com.mlmvpn.core.warp.WarpIdRelay.onCoreStop() }
             return 0
         }
-        return try { nativeStop() } finally { com.mlmvpn.core.warp.WarpIdRelay.onCoreStop() }
+        if (preparing) {
+            Thread({ try { runCatching { nativeStop() } } finally { com.mlmvpn.core.warp.WarpIdRelay.onCoreStop() } }, "core-stop").start()
+            return 0
+        }
+        return try { runCatching { nativeStop() }.getOrDefault(0) } finally { com.mlmvpn.core.warp.WarpIdRelay.onCoreStop() }
     }
 
     /** True while the core itself is carrying traffic. See [TunnelStatus]. */
-    fun isRunning(): Boolean = nativeIsRunning()
+    fun isRunning(): Boolean = isAvailable && runCatching { nativeIsRunning() }.getOrDefault(false)
 
     /** True once the handshake is done and the tunnel is actually usable. */
-    fun isReady(): Boolean = nativeIsReady()
+    fun isReady(): Boolean = isAvailable && runCatching { nativeIsReady() }.getOrDefault(false)
 
-    fun lastError(): String = nativeLastError()
+    fun lastError(): String = if (!isAvailable) "Native tunnel core is not bundled" else runCatching { nativeLastError() }.getOrDefault("")
 
-    fun lastLog(): String = nativeLastLog()
+    fun lastLog(): String = if (!isAvailable) "" else runCatching { nativeLastLog() }.getOrDefault("")
 
     /**
      * Gives the core a way back into the service.
@@ -170,9 +191,15 @@ object TunnelEngine {
         fun onEvent(json: String)
     }
 
-    fun attach(service: TunnelVpnService) = nativeAttach(service)
+    fun attach(service: TunnelVpnService) {
+        if (!isAvailable) return
+        runCatching { nativeAttach(service) }
+    }
 
-    fun detach() = nativeDetach()
+    fun detach() {
+        if (!isAvailable) return
+        runCatching { nativeDetach() }
+    }
 
     // --- native surface, one-to-one with the exported C functions -----------
 

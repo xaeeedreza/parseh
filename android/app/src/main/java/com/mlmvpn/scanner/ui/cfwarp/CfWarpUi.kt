@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
@@ -17,10 +19,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +36,8 @@ import com.mlmvpn.core.tunnel.TunnelVpnService
 import com.mlmvpn.core.warp.CfWarpEngine
 import com.mlmvpn.core.warp.WarpIdRelay
 import com.mlmvpn.scanner.R
+import com.mlmvpn.scanner.engines.adaptive.AdaptiveIspTuner
+import com.mlmvpn.scanner.store.tr
 import com.mlmvpn.scanner.ui.emergency.faDigits
 import com.mlmvpn.scanner.ui.settings.Ios
 import com.mlmvpn.scanner.ui.settings.IosScreen
@@ -40,9 +46,11 @@ import com.mlmvpn.scanner.ui.settings.SettingsFooter
 import com.mlmvpn.scanner.ui.settings.SettingsGroup
 import com.mlmvpn.scanner.ui.settings.SettingsRow
 import com.mlmvpn.scanner.ui.settings.SettingsSectionHeader
+import com.mlmvpn.scanner.ui.settings.SettingsToggle
 import com.mlmvpn.scanner.ui.tunnel.Transport
 import com.mlmvpn.scanner.ui.tunnel.TunnelController
 import com.mlmvpn.scanner.ui.tunnel.TunnelStage
+import kotlinx.coroutines.launch
 
 private fun cfwarpRunning(): Boolean {
     val s = TunnelController.state.value
@@ -62,11 +70,35 @@ private fun dateOf(ms: Long): String =
 @Composable
 fun ColumnScope.CfWarpPanel() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val live by CfWarpEngine.live.collectAsState()
     val tunnel by TunnelController.state.collectAsState()
+    val tune by AdaptiveIspTuner.state.collectAsState()
     var confirmReset by remember { mutableStateOf(false) }
+    var autoDiscover by remember { mutableStateOf(CfWarpEngine.autoDiscoverEnabled(ctx)) }
     var identity by remember { mutableStateOf(CfWarpEngine.identityInfo(ctx)) }
     val made = remember(tunnel.stage) { CfWarpEngine.hasIdentity(ctx) }
+    val lastWorking = remember(tunnel.stage, live.edge) { CfWarpEngine.lastWorkingPeer(ctx) }
+    val warpHits = remember(tune.workingEndpoints, lastWorking) {
+        buildList {
+            if (lastWorking.isNotBlank()) {
+                add(AdaptiveIspTuner.EndpointHit(
+                    ip = lastWorking.substringBeforeLast(':'),
+                    port = lastWorking.substringAfterLast(':', "2408").toIntOrNull() ?: 2408,
+                    latencyMs = tune.bestWarpMs.takeIf { it > 0 } ?: 0,
+                    kind = "SAVED",
+                ))
+            }
+            tune.workingEndpoints.filter { it.kind == "WARP" && it.address != lastWorking }.forEach { add(it) }
+        }.take(6)
+    }
+
+    LaunchedEffect(Unit) {
+        AdaptiveIspTuner.init(ctx)
+        if (tune.workingEndpoints.none { it.kind == "WARP" }) {
+            AdaptiveIspTuner.runSilentTune(ctx, force = false)
+        }
+    }
 
     if (tunnel.active == Transport.CFWG && tunnel.stage == TunnelStage.RUNNING) {
         SettingsSectionHeader(stringResource(R.string.cfwarp_live_section))
@@ -89,6 +121,52 @@ fun ColumnScope.CfWarpPanel() {
         }
         SettingsFooter(stringResource(R.string.cfwarp_exit_footer))
     }
+
+    // Auto-discovered working WARP endpoints for filtered Iranian ISPs (e.g. TCI / Mokhaberat)
+    SettingsSectionHeader(tr("اندپوینت‌های فعال وارپ (پایش خودکار)", "Working WARP Endpoints (Auto-Discovery)"))
+    SettingsGroup {
+        SettingsToggle(
+            title = tr("یافتن و اتصال خودکار روی اینترنت فعلی", "Auto-discover & connect on this ISP"),
+            checked = autoDiscover,
+            onCheckedChange = {
+                autoDiscover = it
+                CfWarpEngine.setAutoDiscoverEnabled(ctx, it)
+            },
+            icon = Icons.Default.Radar,
+            tint = Ios.Blue,
+        )
+        Separator()
+        SettingsActionRow(
+            label = if (tune.running) tr("در حال اسکن اندپوینت‌ها…", "Scanning endpoints…")
+            else tr("اسکن تازهٔ اندپوینت‌های وارپ (${tune.ispNameFa})", "Rescan WARP endpoints (${tune.ispNameFa})"),
+            icon = Icons.Default.Refresh,
+            tint = Ios.Teal,
+            busy = tune.running,
+            onClick = { scope.launch { AdaptiveIspTuner.runSilentTune(ctx, force = true) } },
+        )
+        warpHits.forEach { ep ->
+            Separator()
+            SettingsRow(
+                title = "\u2066${ep.address}\u2069",
+                subtitle = if (ep.kind == "SAVED") tr("آخرین سرور سالم متصل‌شده • لمس برای اتصال مستقیم", "Last verified endpoint • Tap to connect")
+                else tr("پورت جایگزین ضد‌فیلتر • لمس برای اتصال خودکار", "Stealth port candidate • Tap to connect"),
+                icon = Icons.Default.Bolt,
+                tint = if (ep.kind == "SAVED") Ios.Green else Ios.Orange,
+                value = if (ep.latencyMs > 0) "${ep.latencyMs} ms" else tr("اتصال", "Connect"),
+                showChevron = false,
+                onClick = {
+                    CfWarpEngine.setNextPeerOverride(ep.address)
+                    TunnelController.connect(ctx, Transport.CFWG)
+                },
+            )
+        }
+    }
+    SettingsFooter(
+        tr(
+            "روی خطوط سخت‌گیر مثل مخابرات، پورت ۲۴۰۸ معمولاً بسته است. پرسه به‌محض ورود، آی‌پی‌ها و پورت‌های جایگزین (۵۰۰، ۴۵۰۰، ۱۷۰۱، ۸۹۰ و...) را پیدا می‌کند و به اولین سرور سالم وصل می‌شود.",
+            "On strict ISPs like TCI/Mokhaberat, UDP 2408 is often blocked. Parseh discovers alternate stealth ports (500, 4500, 1701, 890…) and auto-connects to the first verified endpoint.",
+        ),
+    )
 
     SettingsSectionHeader(stringResource(R.string.cfwarp_identity_section))
     SettingsGroup {

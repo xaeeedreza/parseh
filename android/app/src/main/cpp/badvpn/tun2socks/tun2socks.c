@@ -323,10 +323,12 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
 
 JNIEXPORT void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved) {
     JNIEnv *env;
+    int didAttach = 0;
     if ((*g_vm)->GetEnv(g_vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
         if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != 0) {
             return; // Failed to attach thread
         }
+        didAttach = 1;
     }
 
     // Clean up global reference to the logger class
@@ -336,7 +338,7 @@ JNIEXPORT void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved) {
     }
     g_logMethod = NULL;
 
-    if ((*g_vm)->GetEnv(g_vm, (void **) &env, JNI_VERSION_1_6) == JNI_EDETACHED) {
+    if (didAttach) {
         (*g_vm)->DetachCurrentThread(g_vm);
     }
 
@@ -380,10 +382,12 @@ void PsiphonLog(const char *levelStr, const char *channelStr, const char *msgStr
     }
 
     JNIEnv *env;
+    int didAttach = 0;
     if ((*g_vm)->GetEnv(g_vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
         if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != 0) {
             return;
         }
+        didAttach = 1;
     }
 
     jstring level = (*env)->NewStringUTF(env, levelStr);
@@ -397,8 +401,8 @@ void PsiphonLog(const char *levelStr, const char *channelStr, const char *msgStr
     (*env)->DeleteLocalRef(env, channel);
     (*env)->DeleteLocalRef(env, msg);
 
-    // Detach the thread if it was attached
-    if ((*g_vm)->GetEnv(g_vm, (void **) &env, JNI_VERSION_1_6) == JNI_EDETACHED) {
+    // Detach the thread only if this call attached it
+    if (didAttach) {
         (*g_vm)->DetachCurrentThread(g_vm);
     }
 }

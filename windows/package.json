@@ -1,6 +1,6 @@
 {
   "name": "parseh",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "Parseh (پرسه) — Multi-engine anti-censorship & default anti-sanction suite for Windows & macOS",
   "main": "main.js",
   "scripts": {

@@ -80,6 +80,8 @@ object TunnelController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Volatile private var attached = false
+    @Volatile private var pendingHandedFrom: Transport? = null
+    @Volatile private var disconnectWatchdog: kotlinx.coroutines.Job? = null
 
     /**
      * One receiver for both kinds of update: the service broadcasts status and traffic on the
@@ -136,17 +138,23 @@ object TunnelController {
             }
         }
 
+        if (stopped) {
+            disconnectWatchdog?.cancel()
+            disconnectWatchdog = null
+            if (status == TunnelVpnService.STATUS_DISCONNECTED) {
+                pendingHandedFrom = null
+                TunnelStatus.activeSocksPort = 0
+            }
+        }
         _state.update { prev ->
+            val fromService = intent.getStringExtra(TunnelVpnService.EXTRA_LADDER_FROM)?.takeIf { it.isNotBlank() }
+                ?.let { name -> Transport.entries.firstOrNull { it.name == name.uppercase() } }
+            val owner = if (status == TunnelVpnService.STATUS_DISCONNECTED) null else running ?: prev.active
+            val resolvedHandedFrom = if (status == TunnelVpnService.STATUS_DISCONNECTED) null
+                else (fromService ?: pendingHandedFrom ?: prev.handedOverFrom)?.takeIf { it != owner }
             prev.copy(
-                // A failure keeps its owner: the screen of the transport that failed is the only
-                // place that shows why, and the way around it (IdentityBlockedCard). Clearing it
-                // here made that screen read «آماده» the moment «وارپ» failed. Every other reader
-                // of `active` also checks for RUNNING or busy, so a failed owner holds nothing.
-                active = if (status == TunnelVpnService.STATUS_DISCONNECTED) null else running ?: prev.active,
-                handedOverFrom = if (status == TunnelVpnService.STATUS_DISCONNECTED) null
-                    else intent.getStringExtra(TunnelVpnService.EXTRA_LADDER_FROM)?.takeIf { it.isNotBlank() }
-                        ?.let { name -> Transport.entries.firstOrNull { it.name == name.uppercase() } }
-                        ?.takeIf { it != running },
+                active = owner,
+                handedOverFrom = resolvedHandedFrom,
                 connectedAt = if (stopped) 0L else intent.getLongExtra(
                     TunnelVpnService.EXTRA_CONNECTED_AT, prev.connectedAt
                 ),
@@ -214,8 +222,10 @@ object TunnelController {
      * would be the simpler rule and it makes the user do the work twice -- disconnect, find the
      * other icon, connect -- for a tap they have already made.
      */
-    fun connect(context: Context, transport: Transport) {
+    fun connect(context: Context, transport: Transport, handedFrom: Transport? = null) {
         val app = context.applicationContext
+        disconnectWatchdog?.cancel()
+        disconnectWatchdog = null
         val actualTransport = if (
             !TunnelEngine.isAvailable &&
             (transport == Transport.MASQUE || transport == Transport.WIREGUARD || transport == Transport.GOOL) &&
@@ -223,8 +233,17 @@ object TunnelController {
         ) {
             Transport.CFWG
         } else transport
+        val resolvedHanded = (handedFrom ?: if (actualTransport != transport) transport else null)
+            ?.takeIf { it != actualTransport }
+        pendingHandedFrom = resolvedHanded
         _state.update {
-            it.copy(stage = TunnelStage.STARTING, message = null, active = actualTransport, progress = -1)
+            it.copy(
+                stage = TunnelStage.STARTING,
+                message = null,
+                active = actualTransport,
+                handedOverFrom = resolvedHanded,
+                progress = -1,
+            )
         }
         scope.launch {
             TunnelExclusion.releaseForTunnelStack(app)
@@ -248,6 +267,32 @@ object TunnelController {
 
     fun disconnect(context: Context) {
         val app = context.applicationContext
+        _state.update { prev ->
+            if (prev.stage == TunnelStage.STARTING) {
+                prev.copy(message = com.mlmvpn.scanner.store.tr("در حال لغو اتصال…", "Cancelling connection…"), progress = -1)
+            } else {
+                prev.copy(message = com.mlmvpn.scanner.store.tr("در حال قطع اتصال…", "Disconnecting…"))
+            }
+        }
+        disconnectWatchdog?.cancel()
+        disconnectWatchdog = scope.launch {
+            delay(4_000L)
+            // If the service hung or crashed before broadcasting DISCONNECTED, force clean UI reset
+            // so toggles and spinners never stay locked forever.
+            if (_state.value.isBusy) {
+                pendingHandedFrom = null
+                TunnelStatus.activeSocksPort = 0
+                _state.update {
+                    it.copy(
+                        stage = TunnelStage.IDLE,
+                        active = null,
+                        handedOverFrom = null,
+                        message = null,
+                        progress = -1,
+                    )
+                }
+            }
+        }
         // Off the main thread: startService is a call into the system server, and while that was
         // busy the disconnect button froze the app for seconds (1.2.42 #2109, #2391).
         Thread({
@@ -260,7 +305,10 @@ object TunnelController {
 
     /** Called when the user declines the VPN consent dialog, so the button does not stay busy. */
     fun onPermissionDenied() {
-        _state.update { it.copy(stage = TunnelStage.IDLE, active = null) }
+        pendingHandedFrom = null
+        disconnectWatchdog?.cancel()
+        disconnectWatchdog = null
+        _state.update { it.copy(stage = TunnelStage.IDLE, active = null, handedOverFrom = null) }
     }
 
     /**

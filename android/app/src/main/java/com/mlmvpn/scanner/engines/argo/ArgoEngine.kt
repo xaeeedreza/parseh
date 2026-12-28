@@ -372,14 +372,31 @@ object ArgoEngine {
         return "vmess://" + Base64.encodeToString(obj.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 
+    @Volatile private var cancelRequested = false
+
+    fun cancelConnect() {
+        cancelRequested = true
+        _state.update {
+            it.copy(
+                connectingHost = null,
+                statusMessage = "اتصال آرگو لغو شد",
+            )
+        }
+    }
+
     /**
      * Probes top Bridges/Public/Falcon servers in batches until a live authenticated VMess session is built.
      */
     suspend fun connectBestOrTarget(context: Context, target: ArgoEndpoint? = null): Pair<ArgoEndpoint, String>? =
         withContext(Dispatchers.IO) {
+            cancelRequested = false
             val all = if (_state.value.endpoints.isEmpty()) loadEndpoints(context) else _state.value.endpoints
             _state.update { it.copy(statusMessage = "در حال یافتن سریع‌ترین IP تمیز کلودفلر...", connectingHost = target?.host ?: "auto") }
             val (bestCleanIp, _) = CfEdgePassManager.scanBestCleanIp(1600)
+            if (cancelRequested) {
+                cancelConnect()
+                return@withContext null
+            }
             _state.update { it.copy(cleanIp = bestCleanIp) }
 
             val candidates = if (target != null) listOf(target) else {
@@ -391,14 +408,23 @@ object ArgoEngine {
             }
 
             for (batch in candidates.chunked(6)) {
-                _state.update { it.copy(statusMessage = "احراز هویت رمزنگاری‌شده با ${batch.first().host}...") }
+                if (cancelRequested) {
+                    cancelConnect()
+                    return@withContext null
+                }
+                _state.update { it.copy(statusMessage = "احراز هویت رمزنگاری‌شده با \u2066${batch.first().host}\u2069...") }
                 val results = coroutineScope {
                     batch.map { ep ->
                         async {
+                            if (cancelRequested) return@async null
                             val auth = authenticate(ep, bestCleanIp, 6500L)
                             if (auth != null) Pair(ep.copy(latencyMs = auth.latencyMs), auth) else null
                         }
                     }.awaitAll().filterNotNull()
+                }
+                if (cancelRequested) {
+                    cancelConnect()
+                    return@withContext null
                 }
                 val winner = results.minByOrNull { it.second.latencyMs }
                 if (winner != null) {
@@ -407,7 +433,7 @@ object ArgoEngine {
                     _state.update {
                         it.copy(
                             connectingHost = null,
-                            statusMessage = "متصل به ${winEp.host} (${winEp.country} • ${winAuth.latencyMs}ms)",
+                            statusMessage = "متصل به \u2066${winEp.host} (${winEp.country} • ${winAuth.latencyMs}ms)\u2069",
                             endpoints = it.endpoints.map { item -> if (item.host == winEp.host) winEp else item },
                         )
                     }

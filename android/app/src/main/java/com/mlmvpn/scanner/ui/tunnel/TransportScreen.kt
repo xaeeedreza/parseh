@@ -159,22 +159,28 @@ fun TransportScreen(
 
     var pendingStart by remember { mutableStateOf(false) }
     var pendingTransport by remember { mutableStateOf(transport) }
+    var pendingHandedFrom by remember { mutableStateOf<Transport?>(null) }
     val vpnPrepare = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && pendingStart) {
-            TunnelController.connect(context, pendingTransport)
+            TunnelController.connect(context, pendingTransport, pendingHandedFrom)
         } else {
             TunnelController.onPermissionDenied()
             Toast.makeText(context, S(R.string.without_vpn_permission_there_can_be_no), Toast.LENGTH_LONG)
                 .show()
         }
         pendingStart = false
+        pendingHandedFrom = null
     }
 
     fun start() {
         if (!transport.supportedHere) {
             Toast.makeText(context, S(R.string.this_route_was_not_built_for_this), Toast.LENGTH_LONG).show()
+            return
+        }
+        transport.unavailableReason(context)?.let { reason ->
+            Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
             return
         }
         val effectiveTransport = if (
@@ -196,6 +202,7 @@ fun TransportScreen(
                 return
             }
         } else transport
+        val handedFrom = if (effectiveTransport != transport) transport else null
         effectiveTransport.unavailableReason(context)?.let { reason ->
             Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
             return
@@ -210,10 +217,11 @@ fun TransportScreen(
             val consent = runCatching { VpnService.prepare(context) }.getOrNull()
             if (consent != null) {
                 pendingTransport = effectiveTransport
+                pendingHandedFrom = handedFrom
                 pendingStart = true
                 vpnPrepare.launch(consent)
             } else {
-                TunnelController.connect(context, effectiveTransport)
+                TunnelController.connect(context, effectiveTransport, handedFrom)
             }
         }
     }
@@ -434,6 +442,12 @@ fun TransportScreen(
             Transport.GEPH -> GephPanel(onOpenPage)
 
             Transport.CFWG -> CfWarpPanel()
+
+            Transport.MASQUE, Transport.WIREGUARD, Transport.GOOL -> {
+                if (!state.engineAvailable && com.mlmvpn.core.warp.CfWarpEngine.available(context)) {
+                    CfWarpPanel()
+                }
+            }
 
             Transport.LANTERN -> LanternPanel()
 

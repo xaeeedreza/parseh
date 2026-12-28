@@ -103,6 +103,21 @@ fun ColumnScope.LanternPanel() {
         return
     }
 
+    if (!LanternEngine.available(ctx)) {
+        SettingsSectionHeader(tr("وضعیت هستهٔ لنترن", "Lantern core status"))
+        SettingsGroup {
+            SettingsRow(
+                title = tr("در این نسخهٔ اندروید بسته‌بندی نشده است", "Not packaged in this Android build"),
+                subtitle = tr(
+                    "هستهٔ لنترن در نسخهٔ ویندوز و مک پرسه فعال است. روی اندروید فعلاً از سایفون، وارپ (با اسکن خودکار اندپوینت)، گف یا ماتریس آزاد پرسه استفاده کنید — بدون خطا و کرش.",
+                    "Lantern's core is included on Parseh Windows/macOS. On Android, please use Psiphon, WARP (with auto endpoint discovery), Geph, or Parseh Matrix."
+                ),
+                showChevron = false,
+            )
+        }
+        return
+    }
+
     // ── what the core is doing ──
     if (ours || live.log.isNotEmpty() || live.error != null) LanternLiveCard(live)
 

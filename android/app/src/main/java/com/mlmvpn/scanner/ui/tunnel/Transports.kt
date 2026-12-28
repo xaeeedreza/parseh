@@ -225,6 +225,39 @@ enum class Transport(
      */
     fun unavailableReason(context: Context): String? = when (this) {
         URNETWORK -> com.mlmvpn.core.urnetwork.UrnetworkEngine.unavailableReason(context)
+        LANTERN -> if (!com.mlmvpn.core.lantern.LanternEngine.available(context)) {
+            com.mlmvpn.scanner.store.tr(
+                "هستهٔ لنترن در این نسخهٔ اندروید بسته‌بندی نشده است. در ویندوز/مک فعال است؛ در اندروید فعلاً از سایفون، وارپ، گف یا ماتریس آزاد پرسه استفاده کنید.",
+                "Lantern's core is not packaged in this Android build. It works on Windows/macOS; on Android please use Psiphon, WARP, Geph, or Parseh Matrix.",
+            )
+        } else null
+        TOR -> if (!com.mlmvpn.scanner.store.StoreEngines.available(context, "tor", "libtor.so")) {
+            com.mlmvpn.scanner.store.tr(
+                "فایل هستهٔ تور در این نسخه موجود نیست.",
+                "Tor core binary is missing from this build.",
+            )
+        } else null
+        GEPH -> if (!com.mlmvpn.scanner.store.StoreEngines.available(context, "geph", "libgeph.so")) {
+            com.mlmvpn.scanner.store.tr(
+                "فایل هستهٔ گف در این نسخه موجود نیست.",
+                "Geph core binary is missing from this build.",
+            )
+        } else null
+        CFWG -> if (!com.mlmvpn.core.warp.CfWarpEngine.available(context)) {
+            com.mlmvpn.scanner.store.tr(
+                "فایل هستهٔ وارپ (Aether) در این نسخه موجود نیست.",
+                "WARP native core (Aether) is missing from this build.",
+            )
+        } else null
+        MASQUE, WIREGUARD, GOOL -> if (
+            !com.mlmvpn.core.tunnel.TunnelEngine.isAvailable &&
+            !com.mlmvpn.core.warp.CfWarpEngine.available(context)
+        ) {
+            com.mlmvpn.scanner.store.tr(
+                "هستهٔ تونل روی این دستگاه موجود نیست.",
+                "Tunnel core is not available on this device.",
+            )
+        } else null
         else -> null
     }
 

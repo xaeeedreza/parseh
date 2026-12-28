@@ -102,6 +102,17 @@ object CfWarpEngine {
     fun keepalive(ctx: Context): Int = p(ctx).getInt("keepalive", 25)
     fun setKeepalive(ctx: Context, v: Int) = p(ctx).edit().putInt("keepalive", v.coerceIn(5, 120)).apply()
 
+    /** Auto-discover and try Iranian-ISP-friendly stealth WARP endpoints before blind scan. On by default. */
+    fun autoDiscoverEnabled(ctx: Context): Boolean = p(ctx).getBoolean("auto_discover", true)
+    fun setAutoDiscoverEnabled(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("auto_discover", on).apply()
+
+    fun rememberWorkingPeer(ctx: Context, peer: String) = p(ctx).edit().putString("last_working_peer", peer.trim()).apply()
+    fun lastWorkingPeer(ctx: Context): String = p(ctx).getString("last_working_peer", "").orEmpty()
+
+    @Volatile private var oneShotPeer: String? = null
+    fun setNextPeerOverride(peer: String?) { oneShotPeer = peer?.trim()?.takeIf { it.isNotBlank() } }
+    fun consumeNextPeerOverride(): String? = oneShotPeer.also { oneShotPeer = null }
+
     // ── identity ────────────────────────────────────────────────────────────────────────────────
 
     fun hasIdentity(ctx: Context): Boolean = com.mlmvpn.scanner.data.CfIdentityFiles.exists(identityFile(ctx))
@@ -268,7 +279,7 @@ object CfWarpEngine {
             .callTimeout(timeoutMs + 2_000, TimeUnit.MILLISECONDS)
             .build()
         client.newCall(
-            Request.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").header("User-Agent", "mlm-warp").build(),
+            Request.Builder().url("https://www.cloudflare.com/cdn-cgi/trace").header("User-Agent", "parseh-warp").build(),
         ).execute().use { r ->
             if (!r.isSuccessful) return@runCatching null
             val body = r.body?.string().orEmpty()

@@ -7775,7 +7775,7 @@ function startServer() {
         const tryListen = (portToTry, isRetry) => {
             const onError = (err) => {
                 server.removeListener('error', onError);
-                if (err.code === 'EADDRINUSE' && !isRetry) {
+                if ((err.code === 'EADDRINUSE' || err.code === 'EACCES') && !isRetry) {
                     console.log(`Port ${portToTry} in use, falling back to a random port...`);
                     // Retry with a handler attached: an 'error' event with no listener is
                     // rethrown by EventEmitter and takes the whole process down.
