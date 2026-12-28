@@ -125,8 +125,8 @@
         { label: 'راهنمای برنامه', action: function () { MV.wm.open('guide'); } },
         { label: 'دیاگ اینترنت', action: function () { MV.wm.open('netdiag'); } },
         { sep: true },
-        { label: 'مخزن رسمی پرسه', action: function () { window.open('https://github.com/Xaeedreza/parseh', '_blank'); } },
-        { label: 'انتشارهای پرسه', action: function () { window.open('https://github.com/Xaeedreza/parseh/releases', '_blank'); } },
+        { label: 'مخزن رسمی پرسه', action: function () { window.open('https://github.com/xaeeedreza/parseh', '_blank'); } },
+        { label: 'انتشارهای پرسه', action: function () { window.open('https://github.com/xaeeedreza/parseh/releases', '_blank'); } },
       ];
     },
   };
