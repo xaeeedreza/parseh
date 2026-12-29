@@ -239,7 +239,7 @@ private fun copyToClipboard(context: Context, label: String, text: String) {
 }
 
 /**
- * Authentic Huawei HarmonyOS NEXT Shell for Parseh v4.1.2:
+ * Authentic Huawei HarmonyOS NEXT Shell for Parseh v4.2.0:
  * - Luminous sapphire/azure/cyan/emerald frosted-glass canvas
  * - Pull-down swipe gesture -> Super Control Center & Settings shade
  * - Swipe-up gesture -> Full Home Screen / App Drawer with spring-zoom neon icons
@@ -373,7 +373,7 @@ fun ParsehCockpitView(
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                HarmonyStatusBadge("OS 4.1.2", HarmonyPalette.HarmonyBlue)
+                                HarmonyStatusBadge("OS 4.2.0", HarmonyPalette.HarmonyBlue)
                             }
                             Text(
                                 text = if (tune.running) "پایش بی‌صدای شبکه..." else "${tune.ispNameFa} • بکشید پایین برای تنظیمات",
@@ -1422,7 +1422,7 @@ private fun HarmonyControlCenterOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("کنترل‌سنتر پرسه OS 4.1.2", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("کنترل‌سنتر پرسه OS 4.2.0", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                     Text("تنظیمات سریع، قفل برنامه، DNS و پایش اپراتور", color = HarmonyPalette.MutedText, fontSize = 11.sp)
                 }
                 HarmonyHeaderIconBtn(Icons.Default.Close, Color.White, "بستن", onDismiss)

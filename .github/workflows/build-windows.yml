@@ -1,4 +1,4 @@
-name: Build Parseh v4.1.2 Windows Installer & Portable (Full Cores • x64 + ia32)
+name: Build Parseh v4.2.0 Windows Installer & Portable (Full Cores • x64 + ia32)
 
 on:
   push:
@@ -12,10 +12,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -59,13 +59,13 @@ jobs:
           Copy-Item -Path "$srcCore\*" -Destination core/ -Recurse -Force
           Write-Host "Upstream core hydration complete."
 
-          # 2. Overlay latest official Xray-core v26.9.9 (+ geoip.dat / geosite.dat)
-          curl.exe -fsSL --retry 3 -o tmp_dl/xray.zip "https://github.com/XTLS/Xray-core/releases/download/v26.9.9/Xray-windows-64.zip"
+          # 2. Overlay latest official Xray-core v26.12.22 (+ geoip.dat / geosite.dat)
+          curl.exe -fsSL --retry 3 -o tmp_dl/xray.zip "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-windows-64.zip"
           Expand-Archive tmp_dl/xray.zip -DestinationPath tmp_dl/xray -Force
           Copy-Item tmp_dl/xray/xray.exe, tmp_dl/xray/geoip.dat, tmp_dl/xray/geosite.dat core/ -Force
 
-          # 3. Overlay latest official sing-box v1.14.0
-          curl.exe -fsSL --retry 3 -o tmp_dl/sb.zip "https://github.com/SagerNet/sing-box/releases/download/v1.14.0/sing-box-1.14.0-windows-amd64.zip"
+          # 3. Overlay latest official sing-box v1.14.12
+          curl.exe -fsSL --retry 3 -o tmp_dl/sb.zip "https://github.com/SagerNet/sing-box/releases/download/v1.14.12/sing-box-1.14.12-windows-amd64.zip"
           Expand-Archive tmp_dl/sb.zip -DestinationPath tmp_dl/sb -Force
           Get-ChildItem tmp_dl/sb -Recurse -Include sing-box.exe,libcronet.dll | Copy-Item -Destination core/ -Force
 
@@ -110,7 +110,7 @@ jobs:
           }
           Write-Host "ALL $($required.Count) REQUIRED WINDOWS CORES VERIFIED!"
 
-      - name: Build Parseh v4.1.2 Windows Setup & Portable EXE (x64 & ia32)
+      - name: Build Parseh v4.2.0 Windows Setup & Portable EXE (x64 & ia32)
         working-directory: windows
         run: npx electron-builder --win --publish never
 
@@ -121,7 +121,7 @@ jobs:
           Get-ChildItem dist/*.exe | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
 
       - name: Upload Parseh Windows Installers
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Parseh-Windows-EXE
           path: |

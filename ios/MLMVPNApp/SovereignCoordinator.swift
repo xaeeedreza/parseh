@@ -31,7 +31,10 @@ public final class SovereignCoordinator: ObservableObject {
             queue: .main
         ) { [weak self] notif in
             guard let conn = notif.object as? NEVPNConnection else { return }
-            self?.tunnelStatus = conn.status
+            let status = conn.status
+            Task { @MainActor [weak self] in
+                self?.tunnelStatus = status
+            }
         }
     }
 
@@ -348,7 +351,7 @@ public final class SovereignCoordinator: ObservableObject {
             )
             var finished = false
             let lock = NSLock()
-            func finish(_ val: Int?) {
+            @Sendable func finish(_ val: Int?) {
                 lock.lock()
                 defer { lock.unlock() }
                 guard !finished else { return }

@@ -182,7 +182,7 @@ internal class SoftEtherVpnService : VpnService() {
     }
 
     internal fun close() {
-        stopForeground(true)
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 

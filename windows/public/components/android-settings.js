@@ -617,17 +617,29 @@
     // 3 · تنظیمات پیشرفته VPN — Always-On, MTU per method, quick-connect count, routing
     // =====================================================================================
     const METHODS = [
-        ['masque', 'ماسک'], ['wireguard', 'وایرگارد'], ['gool', 'وارپ در وارپ'],
+        ['masque', 'ماسک'], ['wireguard', 'وایرگارد'], ['gool', 'وارپ در وارپ'], ['warp', 'وارپ'],
+        ['psiphon', 'سایفون'], ['tor', 'تور'], ['lantern', 'لنترن'], ['geph', 'گف'],
+        ['gateway', 'گیت‌وی (SoftEther)'], ['openvpn', 'اوپن‌وی‌پی‌ان'],
+        ['mami', 'مامی'], ['argo', 'آرگو'], ['direct', 'اتصال مستقیم (DPI)'],
+        ['flux', 'فلاکس (FLUX)'], ['multihop', 'چندپل (Multi-Hop)'],
+        ['amnezia', 'آمنزیا'], ['proton', 'پروتون'], ['windscribe', 'وینداسکرایب'],
+        ['fenix', 'فنیکس (Mozilla)'], ['outline', 'اوت‌لاین'], ['npv', 'NPV'],
+        ['urnetwork', 'URnetwork'],
         ['quick', 'اتصال سریع'], ['sni', 'ضد فیلتر SNI'], ['v2ray', 'V2Ray'], ['gst', 'تونل گوگل‌اسکریپت'],
     ];
-    const LOCAL = ['quick', 'sni', 'v2ray', 'gst'];
+    const LOCAL = [
+        'quick', 'sni', 'v2ray', 'gst', 'warp',
+        'psiphon', 'tor', 'lantern', 'geph', 'openvpn',
+        'mami', 'argo', 'direct', 'flux', 'multihop',
+        'amnezia', 'proton', 'windscribe', 'fenix', 'outline', 'npv',
+    ];
     const methodName = (m) => (m === 'global' ? 'همهٔ روش‌ها' : (METHODS.find((x) => x[0] === m) || [m, m])[1]);
     const MODES = [
         ['all', 'همه برنامه‌ها', 'هر برنامه‌ای که به اینترنت وصل می‌شود از تونل رد می‌شود.'],
         ['allow', 'انتخابی', 'فقط برنامه‌هایی که انتخاب می‌کنید از تونل رد می‌شوند؛ بقیه مستقیم می‌روند.'],
         ['bypass', 'عدم تونل', 'همه از تونل رد می‌شوند به‌جز برنامه‌هایی که انتخاب می‌کنید — مثلاً برنامه‌های بانکی که روی VPN کار نمی‌کنند.'],
     ];
-    const vpn = { sys: null, sysErr: '', probe: null, probing: false, mtuErr: '' };
+    const vpn = { sys: null, sysErr: '', probe: null, probing: false, probeAll: null, probingAll: false, probeAllErr: '', mtuErr: '' };
     const route = { mode: 'all', chosen: new Map(), apps: [], loadingApps: false, query: '', tunnel: false, saving: false, dirty: false, note: '', loaded: false };
     let routeTimer = null;
 
@@ -764,6 +776,32 @@
                 const d = await api('/api/network/mtu-probe', { method: m });
                 vpn.probing = false; vpn.probe = Object.assign({ method: m }, d); repaint('tunnel');
             },
+            'mtu-measure-all': async () => {
+                if (vpn.probingAll || vpn.probing) return;
+                vpn.probingAll = true; vpn.probeAll = null; vpn.probeAllErr = ''; repaint('tunnel');
+                const d = await api('/api/network/mtu-probe-all', {});
+                vpn.probingAll = false;
+                if (d.error) vpn.probeAllErr = d.error;
+                else vpn.probeAll = d;
+                repaint('tunnel');
+            },
+            'mtu-apply-all': async () => {
+                const pa = vpn.probeAll;
+                if (!pa || !Array.isArray(pa.results)) return;
+                const patch = {};
+                let applied = 0;
+                for (const r of pa.results) {
+                    if (r.ok && Number.isFinite(r.inner) && r.inner > 0) {
+                        patch[r.method] = r.inner;
+                        applied++;
+                    }
+                }
+                if (!applied) { say('⚠️ هیچ مقدار معتبری برای اعمال پیدا نشد'); return; }
+                await netSave({ mtu: patch });
+                vpn.mtuErr = '';
+                repaint('tunnel');
+                say(`✅ MTU بهینه برای ${fa(applied)} روش یکجا ذخیره و اعمال شد`);
+            },
             'mtu-apply': async (m) => {
                 const r = vpn.probe;
                 if (!r || !r.inner) return;
@@ -821,9 +859,37 @@
                 html() {
                     if (!net.s) return netNotRead();
                     const def = mtuDefault();
-                    return section('یک مقدار برای هر روش',
+                    const pa = vpn.probeAll;
+                    const batchRows = (pa && Array.isArray(pa.results)
+                        ? `<div class="mv-form-row" style="display:block;font-size:12px;">
+                             <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:var(--mv-label-2);">
+                               <span>زمان سنجش: ${faNum(((pa.elapsedMs || 0) / 1000).toFixed(1))} ثانیه</span>
+                               <span dir="ltr">WARP: ${pa.testedOuter && pa.testedOuter.warp && pa.testedOuter.warp.ok ? pa.testedOuter.warp.mtu : '—'} · 1.1.1.1: ${pa.testedOuter && pa.testedOuter.general && pa.testedOuter.general.ok ? pa.testedOuter.general.mtu : '—'}</span>
+                             </div>
+                             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;">
+                               ${pa.results.map((r) => `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-radius:8px;background:var(--mv-fill-2);">
+                                 <span>${esc(methodName(r.method))}</span>
+                                 <b dir="ltr" style="color:${r.inner ? 'var(--mv-green-ink)' : 'var(--mv-red-ink)'}">${r.inner ? r.inner : 'خطا'}${r.localTermination ? ' · محلی' : r.fixed ? ' · ثابت' : ''}</b>
+                               </div>`).join('')}
+                             </div>
+                           </div>`
+                        : '');
+                    const batchSec = section('بررسی همزمان همهٔ روش‌ها',
+                        `<button type="button" class="mv-form-row is-action" data-as="mtu-measure-all"${vpn.probingAll ? ' aria-busy="true"' : ''}>
+                           ${tile(vpn.probingAll ? 'ph-bold ph-spinner-gap mv-spin' : 'ph-fill ph-lightning', 'var(--mv-green)')}
+                           ${label(vpn.probingAll ? 'در حال بررسی همزمان همهٔ MTUها…' : 'تست همزمان MTU همهٔ VPNها (یکجا)', 'به‌جای تست تکی، خط برای تمام ۲۶ روش در یک لحظه سنجیده می‌شود')}
+                         </button>`
+                        + (pa && !vpn.probingAll ? `<button type="button" class="mv-form-row is-action" data-as="mtu-apply-all">
+                           ${tile('ph-bold ph-checks', 'var(--mv-blue)')}
+                           ${label('اعمال بهترین MTU برای همهٔ روش‌ها یکجا', `همهٔ مقادیر محاسبه‌شده یکجا در تنظیمات ذخیره می‌شوند`)}
+                         </button>` : '')
+                        + (vpn.probeAllErr ? note(esc(vpn.probeAllErr), 'danger') : '')
+                        + batchRows,
+                        'هر مسیر بیرونی یک‌بار به‌صورت موازی آزمایش می‌شود و بهترین MTU داخلی تمام ۲۶ روش همزمان نمایش داده می‌شود.');
+                    return batchSec
+                        + section('یک مقدار برای هر روش',
                         METHODS.map(([m, n]) => linkRow({ act: 'mtu-method', arg: m, icon: 'ph-bold ph-sliders-horizontal', tint: 'var(--mv-blue)', title: n, value: mtuOwn(m) ? fa(mtuOwn(m)) : `${fa(net.s.mtu.global || def)} (پیش‌فرض)` })).join(''),
-                        footerText(`اندازهٔ بسته‌هایی که آداپتور تونل کامل این کامپیوتر می‌پذیرد، جدا برای هر روش: ماسک، وایرگارد، وارپ در وارپ، اتصال سریع، ضد فیلتر SNI، V2Ray و تونل گوگل‌اسکریپت. خالی یعنی پیش‌فرض — ${def}، همان مقداری که تونل ویندوز همیشه داشته. برای اینکه خط خودتان اندازه‌گیری شود، در هر روش «پیدا کردن بهترین مقدار» را بزنید. اگر اتصال سالم گزارش می‌شود ولی صفحه‌های سنگین بالا نمی‌آیند، کمش کنید؛ ۱۲۸۰ تقریباً از هر مسیری رد می‌شود. محدودهٔ مجاز ۵۷۶ تا ۱۵۰۰.
+                        footerText(`اندازهٔ بسته‌هایی که آداپتور تونل کامل این کامپیوتر می‌پذیرد، جدا برای هر روش. خالی یعنی پیش‌فرض — ${def}. محدودهٔ مجاز ۵۷۶ تا ۱۵۰۰.
 
 روی ویندوز، تونل کامل اتصال‌های TCP را روی همین کامپیوتر باز می‌کند و از پورت موتور دوباره می‌سازد؛ پس این عدد بیشتر روی بسته‌های UDP اثر دارد — بازی، تماس صوتی و QUIC. تغییر در اتصال بعدی تونل اعمال می‌شود.`))
                         + section('همهٔ روش‌ها یکجا',

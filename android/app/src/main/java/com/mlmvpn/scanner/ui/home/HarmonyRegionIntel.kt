@@ -144,7 +144,7 @@ object HarmonyRegionIntel {
 
         for (client in clients) {
             val geo = runCatching {
-                val req = Request.Builder().url("https://ipwho.is/").header("User-Agent", "Parseh/4.1.2").get().build()
+                val req = Request.Builder().url("https://ipwho.is/").header("User-Agent", "Parseh/4.2.0").get().build()
                 client.newCall(req).execute().use { r ->
                     if (!r.isSuccessful) return@use null
                     val j = JSONObject(r.body?.string().orEmpty())
@@ -152,7 +152,7 @@ object HarmonyRegionIntel {
                     j
                 }
             }.getOrNull() ?: runCatching {
-                val req = Request.Builder().url("https://ipapi.co/json/").header("User-Agent", "Parseh/4.1.2").get().build()
+                val req = Request.Builder().url("https://ipapi.co/json/").header("User-Agent", "Parseh/4.2.0").get().build()
                 client.newCall(req).execute().use { r ->
                     if (!r.isSuccessful) return@use null
                     JSONObject(r.body?.string().orEmpty())
@@ -192,7 +192,7 @@ object HarmonyRegionIntel {
                 "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code,wind_speed_10m"
             for (client in clients) {
                 val w = runCatching {
-                    val req = Request.Builder().url(weatherUrl).header("User-Agent", "Parseh/4.1.2").get().build()
+                    val req = Request.Builder().url(weatherUrl).header("User-Agent", "Parseh/4.2.0").get().build()
                     client.newCall(req).execute().use { r ->
                         if (!r.isSuccessful) return@use null
                         JSONObject(r.body?.string().orEmpty()).optJSONObject("current")
@@ -214,7 +214,7 @@ object HarmonyRegionIntel {
         var headlines: List<NewsItem> = emptyList()
         for (client in clients) {
             val parsed = runCatching {
-                val req = Request.Builder().url(newsUrl).header("User-Agent", "Parseh/4.1.2").get().build()
+                val req = Request.Builder().url(newsUrl).header("User-Agent", "Parseh/4.2.0").get().build()
                 client.newCall(req).execute().use { r ->
                     if (!r.isSuccessful) return@use emptyList()
                     parseRss(r.body?.string().orEmpty(), maxItems = 5)

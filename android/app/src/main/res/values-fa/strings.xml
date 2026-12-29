@@ -380,6 +380,13 @@
     <string name="vpn_mtu_measure_result">این خط تا %1$d بایت را عبور می‌دهد. پس از کسر سربار این روش، %2$d برای خود تونل می‌ماند — یک بایت بیشتر، بسته‌ها به‌جای تکه‌شدن دور ریخته می‌شوند. با %3$d بار آزمایش پیدا شد.</string>
     <string name="vpn_mtu_measure_local">این روش اتصال‌ها را روی خود گوشی تمام می‌کند و از طریق یک پروکسی محلی دوباره باز می‌کند، پس هیچ بسته‌ای با این MTU به شبکه نمی‌رود. ۱۵۰۰ بهترین مقدار است و چیزی برای اندازه‌گیری وجود ندارد.</string>
     <string name="vpn_mtu_measure_failed">هیچ بسته‌ای در هیچ اندازه‌ای برنگشت. این شبکه این بسته‌ها را دور می‌ریزد، پس از اینجا قابل اندازه‌گیری نیست. روی شبکهٔ دیگری امتحان کنید یا مقدار را دستی بگذارید.</string>
+    <string name="vpn_mtu_batch_header">بررسی همزمان همهٔ روش‌ها</string>
+    <string name="vpn_mtu_batch_run">تست همزمان MTU همهٔ VPNها</string>
+    <string name="vpn_mtu_batch_running">در حال تست همزمان همهٔ MTUها… %1$s</string>
+    <string name="vpn_mtu_batch_apply_all">اعمال MTU بهینه برای همه (%1$d)</string>
+    <string name="vpn_mtu_batch_applied">MTU بهینه روی %1$d روش یکجا اعمال شد</string>
+    <string name="vpn_mtu_batch_footer">هر مسیر بیرونی را یک‌بار به‌صورت موازی آزمایش می‌کند و بهترین MTU هر ۲۵ روش را با یک کلیک همزمان محاسبه می‌کند تا نیاز به بررسی تکی نباشد.</string>
+    <string name="vpn_mtu_batch_done">انجام شد: %1$d روش محاسبه شد، %2$d ناموفق. برای ذخیرهٔ یکجای همه، دکمهٔ «اعمال MTU بهینه برای همه» را بزنید.</string>
     <string name="psiphon_bench_header">کدام کشور سریع‌تر است</string>
     <string name="psiphon_bench_start">سنجش همهٔ کشورها</string>
     <string name="psiphon_bench_running">در حال سنجش %1$s… (%2$d از %3$d)</string>

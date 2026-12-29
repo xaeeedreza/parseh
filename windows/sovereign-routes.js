@@ -13,8 +13,17 @@ const cfBypass = require('./cf-bypass-manager');
 const multiPool = require('./multi-pool-aggregator');
 const engines = require('./sovereign-engines-manager');
 const syncMgr = require('./sovereign-sync-manager');
+const smartDnsHub = require('./smart-dns-hub');
+const multihopMgr = require('./multihop-manager');
+const { createParityManager } = require('./parity-engines-manager');
 
-module.exports = function registerSovereignRoutes(app, { storageManager, broadcast, getPort }) {
+module.exports = function registerSovereignRoutes(app, deps) {
+  const { storageManager, broadcast, getPort } = deps || {};
+  const parity = (deps && deps.xray) ? createParityManager(deps) : null;
+  process.once('exit', () => {
+    try { multihopMgr.stopSync(); } catch (e) {}
+    try { engines.stopSync(); } catch (e) {}
+  });
   // ── Zero-VPN Cloudflare Edge Pass ───────────────────────────────────────────
   app.get('/api/cf-bypass/status', (req, res) => {
     try { res.json({ ok: true, status: cfBypass.getStatus(), logs: cfBypass.getLogs() }); }
@@ -220,5 +229,233 @@ module.exports = function registerSovereignRoutes(app, { storageManager, broadca
       const uri = syncMgr.encryptBundle(snap, passphrase || String(code));
       res.json({ ok: true, uri });
     } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+
+  // ── Smart DNS Hub (Iranian / Anti-Sanction / Global + Per-Engine Pairing) ──
+  app.get('/api/smartdns/status', (req, res) => {
+    try { res.json(Object.assign({ ok: true }, smartDnsHub.getStatus())); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/smartdns/probe', async (req, res) => {
+    try { res.json(await smartDnsHub.probeAll()); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/smartdns/pair', (req, res) => {
+    try {
+      const b = req.body || {};
+      res.json({ ok: true, pairings: smartDnsHub.setPairing(b.engineId, b.presetId) });
+    } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/smartdns/apply', async (req, res) => {
+    try {
+      const b = req.body || {};
+      res.json(await smartDnsHub.applyPreset(b.presetId, b.targetEngine || 'global'));
+    } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/smartdns/custom/add', (req, res) => {
+    try { res.json(Object.assign({ ok: true }, smartDnsHub.addCustom(req.body || {}))); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/smartdns/custom/remove', (req, res) => {
+    try { res.json(Object.assign({ ok: true }, smartDnsHub.removeCustom((req.body || {}).id))); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+
+  // ── Multi-Hop Chained Tunnels (2-Hop / 3-Hop via sing-box detour) ──────────
+  app.get('/api/multihop/status', (req, res) => {
+    try { res.json({ ok: true, status: multihopMgr.getStatus(), logs: multihopMgr.getLogs() }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/multihop/start', async (req, res) => {
+    try { res.json({ ok: true, status: await multihopMgr.start(req.body || {}) }); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/multihop/stop', async (req, res) => {
+    try { res.json({ ok: true, status: await multihopMgr.stop() }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.get('/api/multihop/logs', (req, res) => {
+    res.json({ ok: true, logs: multihopMgr.getLogs() });
+  });
+
+  // ── Full Android -> Windows Parity Engines (Mami / Argo / Direct / Extended) ──
+  const needParity = (res) => {
+    if (!parity) {
+      res.status(503).json({ ok: false, error: 'موتورهای هم‌تراز در این اجرا مقداردهی نشده‌اند.' });
+      return false;
+    }
+    return true;
+  };
+
+  // Mami (real 6-method backend)
+  app.get('/api/mami/status', (req, res) => {
+    if (!needParity(res)) return;
+    res.json({ ok: true, status: parity.mami.status(), prefs: parity.mami.prefs() });
+  });
+  app.get('/api/mami/overview', (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(Object.assign({ ok: true }, parity.mami.overview())); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/mami/prefs', (req, res) => {
+    if (!needParity(res)) return;
+    res.json({ ok: true, prefs: parity.mami.setPrefs(req.body || {}) });
+  });
+  app.post('/api/mami/connect', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, status: await parity.mami.connect(req.body || {}) }); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/mami/disconnect', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, status: await parity.mami.disconnect('user') }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/mami/forget', (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(Object.assign({ ok: true }, parity.mami.forget(req.body || {}))); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.get('/api/mami/logs', (req, res) => {
+    if (!needParity(res)) return;
+    res.json({ ok: true, logs: parity.mami.logs.slice() });
+  });
+
+  // Argo VPN (real ECDSA / RSA-OAEP session + pool)
+  app.get('/api/argo/status', (req, res) => {
+    if (!needParity(res)) return;
+    res.json({ ok: true, status: parity.argo.status(), pool: parity.argoPool.summary() });
+  });
+  app.get('/api/argo/pool', (req, res) => {
+    if (!needParity(res)) return;
+    try {
+      res.json({
+        ok: true,
+        summary: parity.argoPool.summary(),
+        rows: parity.argoPool.rows({
+          kind: req.query.kind || 'all',
+          cc: req.query.cc || '',
+          q: req.query.q || '',
+          limit: Number(req.query.limit) || 120,
+        }),
+      });
+    } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/argo/update', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(Object.assign({ ok: true }, await parity.argoPool.update(req.body || {}))); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/argo/test', (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(Object.assign({ ok: true }, parity.argoPool.test(req.body || {}))); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/argo/import', (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(Object.assign({ ok: true }, parity.argoPool.importText((req.body || {}).text || ''))); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/argo/remove', (req, res) => {
+    if (!needParity(res)) return;
+    try {
+      const b = req.body || {};
+      res.json(Object.assign({ ok: true }, b.deadOnly ? parity.argoPool.removeDead() : parity.argoPool.remove(b.ids || [])));
+    } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/argo/connect', async (req, res) => {
+    if (!needParity(res)) return;
+    try {
+      const b = req.body || {};
+      const ep = b.id ? parity.argoPool.get(b.id) : null;
+      res.json({ ok: true, status: await parity.argo.connect({ ep, mode: b.mode || 'proxy' }) });
+    } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/argo/disconnect', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, status: await parity.argo.disconnect('user') }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.get('/api/argo/logs', (req, res) => {
+    if (!needParity(res)) return;
+    res.json({ ok: true, logs: parity.argo.logs.slice() });
+  });
+
+  // Direct DPI (Shroudly core + automatic pure-Node TLS-Split fallback)
+  app.get('/api/direct/status', (req, res) => {
+    if (!needParity(res)) return;
+    res.json(Object.assign({ ok: true }, parity.getDirectSmartStatus()));
+  });
+  app.post('/api/direct/start', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, status: await parity.startDirectSmart(req.body || {}) }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/direct/stop', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, status: await parity.stopDirectSmart() }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.get('/api/direct/logs', (req, res) => {
+    if (!needParity(res)) return;
+    const dm = require('./direct-manager');
+    res.json({ ok: true, logs: [...dm.getLogs(), ...engines.getLogs()] });
+  });
+
+  // Parity Hub: Amnezia / Outline / NPV / FENIX / Proton / Windscribe / TG-Proxy / MAE / URnetwork / Onboarding / WARP Stealth
+  app.get('/api/parity/state', (req, res) => {
+    if (!needParity(res)) return;
+    res.json({
+      ok: true,
+      saved: parity.getSavedState(),
+      mae: parity.getMaePresets(),
+      onboarding: parity.getOnboarding(),
+      regions: parity.getRegions(),
+      direct: parity.getDirectSmartStatus(),
+      mami: parity.mami.status(),
+      argo: parity.argo.status(),
+      multihop: multihopMgr.getStatus(),
+      smartdns: smartDnsHub.getStatus(),
+    });
+  });
+  app.post('/api/parity/connect-config', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(await parity.connectGenericConfig(req.body || {})); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/parity/disconnect-config', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(await parity.stopGenericConfig()); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/parity/outline/fetch', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, items: await parity.fetchShadowmereOutline((req.body || {}).limit || 40) }); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/parity/npv/fetch', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, items: await parity.fetchNpvSubscription((req.body || {}).url) }); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/parity/tgproxy/generate', (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json({ ok: true, tgproxy: parity.generateTgProxy(req.body || {}) }); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/parity/mae/apply', (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(parity.applyMaePreset((req.body || {}).presetId)); }
+    catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/parity/urnetwork/check', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(Object.assign({ ok: true }, await parity.checkUrnetworkApi())); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+  });
+  app.post('/api/warp/discover-endpoints', async (req, res) => {
+    if (!needParity(res)) return;
+    try { res.json(await parity.discoverWarpEndpoints()); }
+    catch (e) { res.status(500).json({ ok: false, error: e.message }); }
   });
 };

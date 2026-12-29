@@ -384,6 +384,13 @@
     <string name="vpn_mtu_measure_result">This line carries %1$d bytes. After this method’s framing that leaves %2$d for the tunnel — one byte more and packets start being dropped instead of split. Found in %3$d probes.</string>
     <string name="vpn_mtu_measure_local">This method terminates connections on the device and re-opens them through a local proxy, so nothing its MTU describes reaches the network. 1500 is the best value and there is nothing to measure.</string>
     <string name="vpn_mtu_measure_failed">No probe came back at any size. The network is dropping these packets, so the line cannot be measured from here. Try again on another network, or set the value by hand.</string>
+    <string name="vpn_mtu_batch_header">Check all at once</string>
+    <string name="vpn_mtu_batch_run">Test all MTUs simultaneously</string>
+    <string name="vpn_mtu_batch_running">Testing all MTUs… %1$s</string>
+    <string name="vpn_mtu_batch_apply_all">Apply optimal MTU to all (%1$d)</string>
+    <string name="vpn_mtu_batch_applied">Applied optimal MTU to %1$d methods</string>
+    <string name="vpn_mtu_batch_footer">Probes every outer path once in parallel and calculates the best MTU for all 25 VPN methods in one tap instead of checking them one by one.</string>
+    <string name="vpn_mtu_batch_done">Done: %1$d measured, %2$d unreachable. Tap “Apply optimal MTU to all” to save every value at once.</string>
     <string name="psiphon_bench_header">Which country is fastest</string>
     <string name="psiphon_bench_start">Measure every country</string>
     <string name="psiphon_bench_running">Measuring %1$s… (%2$d of %3$d)</string>

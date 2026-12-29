@@ -136,7 +136,7 @@ async function startDirectDpi() {
   await new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end('MLMVPN Direct-DPI Proxy Ready');
+      res.end('Parseh Direct-DPI Proxy Ready');
     });
     srv.on('connect', async (req, clientSock, head) => {
       const [host, portStr] = String(req.url || '').split(':');

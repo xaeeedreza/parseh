@@ -48,7 +48,14 @@ const DEFAULTS = Object.freeze({
     allowLan: false,
     proxyMode: 'system',
     backendDns: 'system',
-    mtu: Object.freeze({ global: 0, masque: 0, wireguard: 0, gool: 0, quick: 0, sni: 0, v2ray: 0, gst: 0 }),
+    mtu: Object.freeze({
+        global: 0,
+        masque: 0, wireguard: 0, gool: 0, warp: 0,
+        psiphon: 0, tor: 0, lantern: 0, geph: 0, gateway: 0, openvpn: 0,
+        mami: 0, argo: 0, direct: 0, flux: 0, multihop: 0,
+        amnezia: 0, proton: 0, windscribe: 0, fenix: 0, outline: 0, npv: 0, urnetwork: 0,
+        quick: 0, sni: 0, v2ray: 0, gst: 0,
+    }),
     tunStack: 'gvisor',
     tunLogVerbose: false,
 });
@@ -64,18 +71,29 @@ const TUN_STACKS = ['gvisor', 'system', 'auto'];
 const DEFAULT_MTU = 1420;
 const MIN_MTU = 576;
 const MAX_MTU = 1500;
-// Android's order (NetworkSettings.Method), Windows' methods only.
-const MTU_METHODS = ['masque', 'wireguard', 'gool', 'quick', 'sni', 'v2ray', 'gst'];
+// Full Android + Windows parity method list (all 26 engines).
+const MTU_METHODS = [
+    'masque', 'wireguard', 'gool', 'warp',
+    'psiphon', 'tor', 'lantern', 'geph', 'gateway', 'openvpn',
+    'mami', 'argo', 'direct', 'flux', 'multihop',
+    'amnezia', 'proton', 'windscribe', 'fenix', 'outline', 'npv', 'urnetwork',
+    'quick', 'sni', 'v2ray', 'gst',
+];
 const MTU_ENGINES = MTU_METHODS;
 
 /**
- * What each method wraps round a packet on the wire, measured by the Android build on a 1500 line
- * (MtuProbe.OVERHEAD). The methods not listed end every connection on this machine and re-open it
- * through a local proxy — Android's LOCAL_TERMINATION — so their adapter MTU never reaches the
- * network, 1500 is simply best, and there is nothing to measure.
+ * What each method wraps round a packet on the wire, measured on a 1500-byte line (MtuProbe.OVERHEAD).
+ * The methods in LOCAL_TERMINATION end every connection locally and re-open it through a local
+ * proxy, so their adapter MTU never hits the wire (1500 is optimal without probing).
  */
-const MTU_OVERHEAD = Object.freeze({ masque: 196, wireguard: 60, gool: 280 });
-const LOCAL_TERMINATION = Object.freeze(['quick', 'sni', 'v2ray', 'gst']);
+const MTU_OVERHEAD = Object.freeze({ masque: 196, wireguard: 60, gool: 280, gateway: 123 });
+const FIXED_MTU = Object.freeze({ urnetwork: 1280 });
+const LOCAL_TERMINATION = Object.freeze([
+    'quick', 'sni', 'v2ray', 'gst', 'warp',
+    'psiphon', 'tor', 'lantern', 'geph', 'openvpn',
+    'mami', 'argo', 'direct', 'flux', 'multihop',
+    'amnezia', 'proton', 'windscribe', 'fenix', 'outline', 'npv',
+]);
 
 /** The aether engine's protocol names, as the MTU keys the settings use. */
 function methodOfAether(protocol) {
@@ -228,14 +246,42 @@ function mtuFor(processName, method) {
  * less what the method wraps round each one. The WARP methods are measured against a WARP
  * endpoint (their packets' actual path); the rest need no measurement (LOCAL_TERMINATION).
  */
-async function measureMethod(method) {
+async function measureMethod(method, preProbed) {
     if (!MTU_METHODS.includes(method)) throw new Error('روش شناخته نشد.');
-    if (LOCAL_TERMINATION.includes(method)) return { ok: true, method, localTermination: true, inner: MAX_MTU, probes: 0 };
-    const host = '162.159.192.1';
-    const r = await probeLineMtu({ host });
-    if (!r.ok) return Object.assign({ method, localTermination: false, inner: null }, r);
+    if (LOCAL_TERMINATION.includes(method)) return { ok: true, method, localTermination: true, fixed: false, inner: MAX_MTU, probes: 0 };
+    if (FIXED_MTU[method]) return { ok: true, method, localTermination: false, fixed: true, inner: FIXED_MTU[method], probes: 0 };
+    const host = method === 'gateway' ? '1.1.1.1' : '162.159.192.1';
+    const r = preProbed && preProbed[host] ? preProbed[host] : await probeLineMtu({ host });
+    if (!r.ok) return Object.assign({ method, localTermination: false, fixed: false, inner: null }, r);
     const inner = Math.min(MAX_MTU, Math.max(MIN_MTU, r.mtu - (MTU_OVERHEAD[method] || 0)));
-    return { ok: true, method, localTermination: false, outer: r.mtu, inner, probes: r.probes, host };
+    return { ok: true, method, localTermination: false, fixed: false, outer: r.mtu, inner, probes: r.probes, host };
+}
+
+/**
+ * Batch PMTU discovery: probes each unique outer target host ONCE in parallel and computes
+ * optimal inner MTU for every single engine simultaneously in a single shot.
+ */
+async function measureAllMethods() {
+    const startedAt = Date.now();
+    const [warpProbe, genProbe] = await Promise.all([
+        probeLineMtu({ host: '162.159.192.1' }),
+        probeLineMtu({ host: '1.1.1.1' }),
+    ]);
+    const cache = { '162.159.192.1': warpProbe, '1.1.1.1': genProbe };
+    const results = [];
+    for (const method of MTU_METHODS) {
+        results.push(await measureMethod(method, cache));
+    }
+    const wireValues = results
+        .filter((r) => !r.localTermination && !r.fixed && r.ok && Number.isFinite(r.inner))
+        .map((r) => r.inner);
+    return {
+        ok: true,
+        elapsedMs: Date.now() - startedAt,
+        testedOuter: { warp: warpProbe, general: genProbe },
+        recommendedGlobal: wireValues.length ? Math.min(...wireValues) : DEFAULT_MTU,
+        results,
+    };
 }
 
 /** This machine's addresses another device on the same network can reach it on. */
@@ -286,8 +332,8 @@ function _resetForTests() { cache = null; }
 
 module.exports = {
     blockAppDoh,
-    get, set, listenHost, mtuFor, engineOf, lanAddresses, probeLineMtu, measureMethod, methodOfAether,
+    get, set, listenHost, mtuFor, engineOf, lanAddresses, probeLineMtu, measureMethod, measureAllMethods, methodOfAether,
     tunStack, tunLogLevel, TUN_STACKS,
-    DEFAULTS, DEFAULT_MTU, MIN_MTU, MAX_MTU, MTU_ENGINES, MTU_METHODS, MTU_OVERHEAD, LOCAL_TERMINATION,
+    DEFAULTS, DEFAULT_MTU, MIN_MTU, MAX_MTU, MTU_ENGINES, MTU_METHODS, MTU_OVERHEAD, FIXED_MTU, LOCAL_TERMINATION,
     RESERVED_PORTS, FILE, _resetForTests,
 };

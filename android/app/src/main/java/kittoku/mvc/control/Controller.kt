@@ -256,7 +256,7 @@ internal class Controller(private val bridge: SharedBridge) {
 
                     logWriter?.close()
 
-                    bridge.service.stopForeground(true)
+                    bridge.service.stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
                     bridge.service.stopSelf()
                 }
             }

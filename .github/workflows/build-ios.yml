@@ -17,10 +17,10 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: 'stable'
 
@@ -70,10 +70,10 @@ jobs:
             CODE_SIGN_IDENTITY=""
           mkdir -p build/Payload
           cp -r build/Parseh.xcarchive/Products/Applications/MLMVPNApp.app build/Payload/Parseh.app
-          cd build && zip -r Parseh-4.1.2-iOS-unsigned.ipa Payload
+          cd build && zip -r Parseh-4.2.0-iOS-unsigned.ipa Payload
 
       - name: Upload Parseh iOS IPA Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Parseh-iOS-IPA
-          path: ios/build/Parseh-4.1.2-iOS-unsigned.ipa
+          path: ios/build/Parseh-4.2.0-iOS-unsigned.ipa

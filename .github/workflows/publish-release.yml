@@ -1,5 +1,5 @@
-# Release publisher for Parseh v4.1.2-parseh
-name: Publish Parseh v4.1.2 Multi-Platform Release (Android • Windows • macOS • iOS)
+# Release publisher for Parseh v4.2.0-parseh
+name: Publish Parseh v4.2.0 Multi-Platform Release (Android • Windows • macOS • iOS)
 
 on:
   push:
@@ -11,11 +11,11 @@ on:
       tag:
         description: 'Release tag'
         required: true
-        default: 'v4.1.2-parseh'
+        default: 'v4.2.0-parseh'
   workflow_run:
     workflows:
       - 'Build Parseh Android APKs (ARMv7 & ARMv8 & Universal)'
-      - 'Build Parseh v4.1.2 Windows Installer & Portable (Full Cores • x64 + ia32)'
+      - 'Build Parseh v4.2.0 Windows Installer & Portable (Full Cores • x64 + ia32)'
       - 'Build Parseh iOS IPA'
       - 'Build Parseh macOS DMG & App (Apple Silicon arm64 + Intel x64)'
     types: [completed]
@@ -38,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p staging release_assets
-          TAG="${{ github.event.inputs.tag || 'v4.1.2-parseh' }}"
+          TAG="${{ github.event.inputs.tag || 'v4.2.0-parseh' }}"
 
           fetch_latest() {
             local art_name="$1" out_sub="$2"
@@ -113,31 +113,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ github.event.inputs.tag || 'v4.1.2-parseh' }}"
+          TAG="${{ github.event.inputs.tag || 'v4.2.0-parseh' }}"
           cat << 'EOF' > notes.md
-          # پرسه — Parseh v4.1.2 (اندروید • iOS • ویندوز • macOS)
+          # پرسه — Parseh v4.2.0 (اندروید • iOS • ویندوز • macOS)
 
-          نسخهٔ **۴.۱.۲ پرسه** یک به‌روزرسانی مهم پایداری است که کرش‌های ناشی از عدم بسته‌بندی برخی هسته‌ها، ناهماهنگی دکمه‌ها و وضعیت اتصال، گیرکردن اسپینرهای بارگذاری و اتصال خودکار **WARP** در اینترنت‌های محدود را به‌طور کامل برطرف می‌کند.
+          نسخهٔ **۴.۲.۰ پرسه** یک ارتقای جامع هم‌ترازی بین اندروید و ویندوز، تست همزمان **MTU**، به‌روزرسانی هسته‌های اصلی به آخرین نسخه و رفع هشدارهای سازگاری و همزمانی است.
 
           ---
 
-          ### رفع ایرادات و بهبودهای کلیدی در پرسه ۴.۱.۲
-          1. **تثبیت دکمه‌ها، اسپینرها و همگام‌سازی وضعیت واقعی**:
-             - افزودن واچ‌داگ لغو اتصال (`4s`) و پاک‌سازی فوری اعلان VPN تا هیچ دکمه‌ای روی حالت در حال اتصال قفل نشود.
-             - اصلاح نمایش نام موتور فعال هنگام جابه‌جایی بین `MASQUE` / `WireGuard` / `WARP-on-WARP` و هستهٔ `Aether/WARP` تا وضعیت صفحهٔ اصلی و داخل هر ابزار همیشه یکی باشد.
-             - افزودن دکمه/لمس لغو فوری به کارت‌های اتصال آرگو، مامی، ماتریس آزاد و اتصال چندپل + اصلاح نمایش عنوان و جهت‌دهی RTL.
-          2. **رفع کامل کرش لنترن، تور و توقف تونل**:
-             - محافظت جامع در برابر `UnsatisfiedLinkError` در تمام فراخوانی‌های هستهٔ تونل و توقف امن سرویس‌ها.
-             - بررسی پیش‌از‌مجوز موجودبودن هسته در اندروید تا لنترن (که در ویندوز و مک فعال است) به‌جای کرش‌کردن پیام شفاف راهنما نشان دهد.
-             - اجرای خودکار تور در حالت مستقل بدون وابستگی به هستهٔ غایب + رفع نشت ترد لاگر در `tun2socks.c`.
-          3. **پایش خودکار، نمایش و اتصال هوشمند به اندپوینت‌های سالم WARP**:
-             - به‌محض ورود به صفحهٔ WARP (یا WireGuard/MASQUE)، آی‌پی‌ها و پورت‌های جایگزین مناسب خطوط سخت‌گیر ایران (`500`, `4500`, `1701`, `890`, `880`, `908`, `2408`) به‌صورت خودکار اسکن و نمایش داده می‌شوند و اتصال از اولین اندپوینت تأییدشده آغاز می‌شود.
-          4. **رفع قفل‌شدن DNS در V2Ray / Xray و بهبود اینستاگرام روی مخابرات**:
-             - حلقه/بن‌بست DNS هنگام فعال‌بودن `Smart DNS Hub` با اولویت‌دهی به رزولور بوت‌استرپ سرور و مسیریابی صریح DoH/DNS ایرانی برطرف شد.
-             - تطبیق `finalmask` خودکار با ساختار استاندارد و محدودسازی به انتقال‌های سازگار (WS/XHTTP/HTTPUpgrade/TCP).
-          5. **بهبود ویجت آب‌وهوا/اخبار منطقهٔ VPN و حالت Proxy Only**:
-             - تشخیص درست پورت SOCKS تونل‌های غیر-Xray (وارپ، تور، سایفون، گف) برای نمایش آب‌وهوا و اخبار کشور خروج.
-             - احترام به حالت `Proxy Only` در آرگو، مامی، ماتریس آزاد و چندپل + مدیریت خطای `EACCES` پورت محلی در ویندوز.
+          ### ویژگی‌ها و ارتقاهای کلیدی در پرسه ۴.۲.۰
+          1. **هم‌ترازی کامل موتورهای اندروید در ویندوز (بدون دکمه‌های نمایشی)**:
+             - فعال‌سازی کامل **مامی (۶ حالته)**، **آرگو VPN** (پل‌ها و فالکن‌های واقعی + `argo-pool`)، **اتصال مستقیم ضد DPI** (`Shroudly` یا موتور جایگزین DoH + TLS Split)، **اتصال چندپل زنجیره‌ای** (`sing-box detour` ۲ یا ۳ پله روی پورت `20835`) و **FLUX تطبیقی**.
+             - افزودن **Smart DNS Hub** با ۱۸ سرویس ایرانی، تحریم‌گذر و جهانی + تست همزمان تأخیر + جفت‌سازی مجزا برای هر موتور.
+             - پشتیبانی واقعی از واردکردن و اتصال کانفیگ‌های **Amnezia / WireGuard `.conf` / OpenVPN `.ovpn` / Outline (Shadowmere) / NPV / Proton / Windscribe / FENIX** + بررسی دسترسی **URnetwork** + سازنده پروکسی تلگرام **MTProto (`ee` Fake-TLS)** + الگوهای واقعی **MAE** + پایش اندپوینت‌های ضد مخابرات **WARP** + صفحه ثبت‌نام سرویس‌ها.
+             - افزودن آیکون‌های میانبر مستقیم در دسکتاپ ویندوز.
+          2. **تست و اعمال همزمان MTU همهٔ VPNها (اندروید و ویندوز)**:
+             - دکمهٔ واحد **«تست همزمان MTU همهٔ VPNها»** در تنظیمات پیشرفته VPN هر مسیر بیرونی را یک‌بار به‌صورت موازی می‌سنجد و بهترین مقدار هر ۲۵/۲۶ روش را همزمان نمایش و با یک کلیک اعمال می‌کند.
+          3. **به‌روزرسانی هسته‌ها و نوسازی ابزارها (بررسی کامل لاگ‌های بیلد)**:
+             - ارتقای **Xray-core** به **`v26.12.22`** و **sing-box** به **`v1.14.12`** در ویندوز و macOS.
+             - ارتقای GitHub Actions به نسخه‌های سازگار با Node 24 (`checkout@v7`, `setup-node@v7`, `setup-java@v6`, `setup-go@v7`, `upload-artifact@v7`).
+             - رفع هشدارهای همزمانی **Swift 6** در iOS، رفع فراخوانی‌های منسوخ اندروید (`Notification.Action.Builder`, `STOP_FOREGROUND_REMOVE`, حذف `WebSettings.databaseEnabled`) و حذف بسته‌بندی‌کننده قدیمی `electron-packager` از ویندوز.
 
           ---
 
@@ -145,8 +140,7 @@ jobs:
           - **اندروید (`Android`)**:
             - `Android-arm64-v8a.apk` ← گوشی‌های ۶۴ بیتی جدید (پیشنهادی)
             - `Android-armeabi-v7a.apk` ← گوشی‌های ۳۲ بیتی
-            - `Android-universal.apk` ← نسخه همگانی (هر دو معماری)
-            - *نکته: در صورت نصب از منبع دارای امضای متفاوت، یک‌بار نسخهٔ قبلی را حذف و نسخهٔ جدید را نصب کنید.*
+            - `Android-universal.apk` ← نسخه همگانی
           - **ویندوز (`Windows`)**:
             - `Windows-Setup-x64.exe` / `Windows-Portable-x64.exe` ← ویندوز ۱۰ و ۱۱ (۶۴ بیتی — شامل تمامی هسته‌ها)
             - `Windows-Setup-ia32.exe` / `Windows-Portable-ia32.exe` ← ویندوز ۳۲ بیتی

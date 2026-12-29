@@ -720,7 +720,6 @@ private fun ProtonWebPage(url: String, onBack: () -> Unit, onDone: (switch: Bool
                                         setBackgroundColor(android.graphics.Color.WHITE)
                                         settings.javaScriptEnabled = true
                                         settings.domStorageEnabled = true
-                                        settings.databaseEnabled = true
                                         settings.allowFileAccess = false
                                         settings.allowContentAccess = false
                                         settings.setSupportMultipleWindows(false)

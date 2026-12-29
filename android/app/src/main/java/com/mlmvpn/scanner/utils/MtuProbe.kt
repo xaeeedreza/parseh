@@ -2,6 +2,8 @@ package com.mlmvpn.scanner.utils
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -160,6 +162,70 @@ object MtuProbe {
         val inner = (best - (OVERHEAD[method] ?: 0)).coerceIn(NetworkSettings.MIN_MTU, NetworkSettings.MAX_MTU)
         Log.i(TAG, "${method.id}: outer=$best inner=$inner after $probes probes to $host")
         Result(method, best, inner, false, probes)
+    }
+
+    /**
+     * Batch-measure EVERY method at once in a single tap.
+     *
+     * Probes each unique outer target host (Cloudflare WARP endpoint `162.159.192.1` and general
+     * `1.1.1.1`) ONCE concurrently, then derives the exact optimal inner MTU for all 25 methods
+     * in milliseconds instead of running 25 sequential 20-second searches.
+     */
+    suspend fun measureAll(
+        onProgress: (host: String, mtu: Int) -> Unit = { _, _ -> },
+    ): List<Result> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val warpOuterDeferred = async {
+                probeHost("162.159.192.1") { onProgress("162.159.192.1", it) }
+            }
+            val generalOuterDeferred = async {
+                probeHost("1.1.1.1") { onProgress("1.1.1.1", it) }
+            }
+            val (warpOuter, warpProbes) = warpOuterDeferred.await()
+            val (genOuter, genProbes) = generalOuterDeferred.await()
+
+            NetworkSettings.Method.entries.map { method ->
+                when {
+                    method in LOCAL_TERMINATION -> Result(method, null, NetworkSettings.MAX_MTU, true, 0)
+                    method == NetworkSettings.Method.URNETWORK -> Result(method, null, method.default, false, 0, fixed = true)
+                    else -> {
+                        val isWarp = targetFor(method) == "162.159.192.1"
+                        val outer = if (isWarp) warpOuter else genOuter
+                        val probes = if (isWarp) warpProbes else genProbes
+                        val inner = outer?.let {
+                            (it - (OVERHEAD[method] ?: 0)).coerceIn(NetworkSettings.MIN_MTU, NetworkSettings.MAX_MTU)
+                        }
+                        Result(method, outer, inner, false, probes)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun probeHost(host: String, onProgress: (Int) -> Unit): Pair<Int?, Int> {
+        var probes = 0
+        fun fits(mtu: Int): Boolean {
+            probes++
+            onProgress(mtu)
+            return ping(host, mtu - ICMP_OVERHEAD)
+        }
+        if (!fits(NetworkSettings.MIN_MTU)) return null to probes
+        var lo = NetworkSettings.MIN_MTU
+        var hi = NetworkSettings.MAX_MTU
+        if (fits(hi)) {
+            lo = hi
+        } else {
+            while (lo + 1 < hi) {
+                val mid = (lo + hi) / 2
+                if (fits(mid)) lo = mid else hi = mid
+            }
+        }
+        var best = lo
+        while (best > NetworkSettings.MIN_MTU && !fits(best)) best -= 4
+        if (best < NetworkSettings.MAX_MTU && fits(best + 1)) {
+            while (best < NetworkSettings.MAX_MTU && fits(best + 1)) best++
+        }
+        return best to probes
     }
 
     /**

@@ -83,8 +83,8 @@ const xrayOk = (cfg, label) => {
     t('backend DNS: a config that already points at an IP is left alone', !ipCfg.dns);
 
     // ── MTU precedence (Android: method, then «همهٔ روش‌ها», then default) ──
-    t('MTU: one slot per Windows method, in Android\'s order',
-        JSON.stringify(ns.MTU_METHODS) === JSON.stringify(['masque', 'wireguard', 'gool', 'quick', 'sni', 'v2ray', 'gst']));
+    t('MTU: one slot per parity method (all 26 Android + Windows engines)',
+        ns.MTU_METHODS.length === 26 && ['masque', 'wireguard', 'gool', 'warp', 'psiphon', 'tor', 'lantern', 'geph', 'gateway', 'openvpn', 'mami', 'argo', 'direct', 'flux', 'multihop', 'amnezia', 'proton', 'windscribe', 'fenix', 'outline', 'npv', 'urnetwork', 'quick', 'sni', 'v2ray', 'gst'].every((m) => ns.MTU_METHODS.includes(m)));
     ns.set({ mtu: { global: 1400 } });
     t('MTU: the app-wide value applies to every method', ns.mtuFor('xray.exe') === 1400 && ns.mtuFor('aether.exe', 'gool') === 1400 && ns.mtuFor('xray.exe', 'sni') === 1400);
     ns.set({ mtu: { wireguard: 1280 } });
@@ -104,12 +104,15 @@ const xrayOk = (cfg, label) => {
     ns._resetForTests();
     const mig = ns.get().mtu;
     t('MTU: the old single WARP value becomes each WARP method\'s — unless that method has its own',
-        mig.masque === 1250 && mig.wireguard === 1300 && mig.gool === 1300 && mig.v2ray === 0 && mig.warp === undefined);
+        mig.masque === 1250 && mig.wireguard === 1300 && mig.gool === 1300 && mig.v2ray === 0 && mig.warp === 1300);
     const local = await ns.measureMethod('v2ray');
     t('MTU measure: a method that ends connections locally answers 1500 without probing (Android LOCAL_TERMINATION)',
         local.ok && local.localTermination && local.inner === 1500 && local.probes === 0);
-    t('MTU measure: the WARP methods subtract Android\'s measured overhead',
-        ns.MTU_OVERHEAD.masque === 196 && ns.MTU_OVERHEAD.wireguard === 60 && ns.MTU_OVERHEAD.gool === 280);
+    t('MTU measure: URnetwork reports fixed 1280 without probing',
+        (await ns.measureMethod('urnetwork')).inner === 1280);
+    t('MTU measure: the wire methods carry measured overhead',
+        ns.MTU_OVERHEAD.masque === 196 && ns.MTU_OVERHEAD.wireguard === 60 && ns.MTU_OVERHEAD.gool === 280 && ns.MTU_OVERHEAD.gateway === 123);
+    t('MTU measureAllMethods: exported function available', typeof ns.measureAllMethods === 'function');
     ns.set({ mtu: { masque: 1500 } });
     const c = tun.buildTunConfig(20808, { processName: 'aether.exe', mtu: ns.mtuFor('aether.exe', 'masque') });
     t('MTU: the tunnel adapter is built with it', c.inbounds[0].mtu === 1500);

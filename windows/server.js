@@ -6470,6 +6470,17 @@ app.post('/api/network/mtu-probe', async (req, res) => {
     catch (e) { res.status(500).json({ error: e.message }); }
     finally { mtuProbeBusy = false; }
 });
+app.post('/api/network/mtu-probe-all', async (req, res) => {
+    const ns = require('./network-settings');
+    if (tun.isRunning()) {
+        return res.status(409).json({ error: 'تونل کامل روشن است — برای اندازه‌گیری دقیق MTU همهٔ روش‌ها ابتدا تونل کامل را خاموش کنید.' });
+    }
+    if (mtuProbeBusy) return res.status(409).json({ error: 'یک اندازه‌گیری دیگر در جریان است.' });
+    mtuProbeBusy = true;
+    try { res.json(await ns.measureAllMethods()); }
+    catch (e) { res.status(500).json({ error: e.message }); }
+    finally { mtuProbeBusy = false; }
+});
 
 // ── Settings › «VPN همیشه روشن» and › سیستم (system-settings.js) ─────────────────────────
 app.get('/api/system', async (req, res) => {
@@ -8797,5 +8808,13 @@ require('./sovereign-routes')(app, {
     storageManager,
     broadcast,
     getPort: () => localPort,
+    xray: require('./xray-manager'),
+    tun,
+    psiphon,
+    torEngine,
+    lantern,
+    gephEngine,
+    setSystemProxy: (httpPort) => require('./xray-manager').enableSystemProxy(true, httpPort),
+    clearSystemProxy: () => require('./xray-manager').enableSystemProxy(false),
 });
 require('./harmony-context-route')(app, { xray: require('./xray-manager') });

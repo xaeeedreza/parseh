@@ -333,15 +333,36 @@
       size: [960, 700], min: [600, 440] },
       sheetWindow('ls-cf-bypass', 'openCfBypass', 'closeCfBypass')),
     Object.assign({ id: 'sovereign_hub', title: 'مرکز فرمان', short: 'فرمان', icon: 'ph-fill ph-atom', tint: 'rose',
-      size: [1020, 720], min: [640, 460] },
+      size: [1060, 740], min: [640, 460] },
       sheetWindow('ls-sovereign-hub', 'openSovereignHub', 'closeSovereignHub')),
+    { id: 'mami', title: 'مامی (Mami)', short: 'مامی', icon: 'g-shield-check', tint: 'pink',
+      engine: probe(function () { return window.MVProbe && window.MVProbe.mami && window.MVProbe.mami(); }),
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('mami'); } },
+    { id: 'argo', title: 'آرگو VPN', short: 'آرگو', icon: 'g-rocket', tint: 'yellow',
+      engine: probe(function () { return window.MVProbe && window.MVProbe.argo && window.MVProbe.argo(); }),
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('argo'); } },
+    { id: 'direct_dpi', title: 'اتصال مستقیم (DPI)', short: 'مستقیم', icon: 'g-pulse', tint: 'teal',
+      engine: probe(function () { return window.MVProbe && window.MVProbe.directDpi && window.MVProbe.directDpi(); }),
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('engines'); } },
+    { id: 'flux', title: 'فلاکس (FLUX)', short: 'FLUX', icon: 'g-swap', tint: 'indigo',
+      engine: probe(function () { return window.MVProbe && window.MVProbe.flux && window.MVProbe.flux(); }),
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('engines'); } },
+    { id: 'multihop', title: 'اتصال چندپل', short: 'چندپل', icon: 'g-combine', tint: 'blue',
+      engine: probe(function () { return window.MVProbe && window.MVProbe.multihop && window.MVProbe.multihop(); }),
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('multihop'); } },
+    { id: 'smart_dns', title: 'DNS هوشمند', short: 'DNS هوشمند', icon: 'g-sparkle', tint: 'blue',
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('smartdns'); } },
+    { id: 'parity_vpns', title: 'آمنزیا / اوت‌لاین / NPV', short: 'VPNهای بیشتر', icon: 'g-layers', tint: 'purple',
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('vpns'); } },
+    { id: 'onboarding', title: 'ثبت‌نام سرویس‌ها', short: 'ثبت‌نام', icon: 'g-checkc', tint: 'green',
+      run: function () { if (window.openSovereignHubTab) window.openSovereignHubTab('onboarding'); } },
     Object.assign({ id: 'sovereign_sync', title: 'همگام‌سازی دستگاه‌ها', short: 'همگام‌سازی', icon: 'g-sync', tint: 'amber',
       size: [860, 640], min: [560, 400] },
       sheetWindow('ls-sovereign-sync', 'openSovereignSync', 'closeSovereignSync')),
   ];
 
   var DOCK = ['scanner', 'v2ray', 'cf_bypass', 'store', 'settings', 'cloud'];
-  var HOME = ['warp', 'masque', 'wireguard', 'warp_on_warp', 'psiphon', 'tor', 'lantern', 'geph', 'gateway', 'openvpn', 'quick', 'sni', 'sanction', 'iran', 'fronting', 'free', 'gst', 'github', 'vodi', 'cf_bypass', 'sovereign_hub', 'sovereign_sync', 'arena', 'game', 'store', 'console', 'changelog', '@tools'];
+  var HOME = ['warp', 'masque', 'wireguard', 'warp_on_warp', 'psiphon', 'tor', 'lantern', 'geph', 'gateway', 'openvpn', 'mami', 'argo', 'direct_dpi', 'flux', 'multihop', 'smart_dns', 'parity_vpns', 'onboarding', 'quick', 'sni', 'sanction', 'iran', 'fronting', 'free', 'gst', 'github', 'vodi', 'cf_bypass', 'sovereign_hub', 'sovereign_sync', 'arena', 'game', 'store', 'console', 'changelog', '@tools'];
   // Folders are the user's ('mv-folders'): made by dropping one icon on another, renamed, emptied
   // and deleted on the desktop. «ابزارها» is only the one they start with — it can be renamed,
   // emptied and deleted like any other.

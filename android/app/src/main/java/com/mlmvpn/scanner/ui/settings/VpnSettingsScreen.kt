@@ -260,6 +260,9 @@ fun VpnSettingsScreen(onDismiss: () -> Unit) {
     var mtuProbing by remember { mutableStateOf(false) }
     var mtuProbeAt by remember { mutableStateOf(0) }
     var mtuProbeResult by remember { mutableStateOf<com.mlmvpn.scanner.utils.MtuProbe.Result?>(null) }
+    var mtuProbingAll by remember { mutableStateOf(false) }
+    var mtuProbeAllLabel by remember { mutableStateOf("") }
+    var mtuProbeAllResults by remember { mutableStateOf<List<com.mlmvpn.scanner.utils.MtuProbe.Result>>(emptyList()) }
 
     fun push(route: String) {
         // A result belongs to the page that produced it.
@@ -337,19 +340,79 @@ fun VpnSettingsScreen(onDismiss: () -> Unit) {
             backLabel = title,
         ) {
             Spacer(Modifier.height(14.dp))
+            SettingsSectionHeader(stringResource(R.string.vpn_mtu_batch_header))
+            SettingsGroup {
+                SettingsActionRow(
+                    label = if (mtuProbingAll) stringResource(R.string.vpn_mtu_batch_running, mtuProbeAllLabel)
+                            else stringResource(R.string.vpn_mtu_batch_run),
+                    icon = Icons.Default.Speed,
+                    tint = Ios.Green,
+                    labelColor = Ios.Label,
+                    busy = mtuProbingAll,
+                    onClick = {
+                        if (mtuProbingAll) return@SettingsActionRow
+                        mtuProbingAll = true
+                        mtuProbeAllResults = emptyList()
+                        mtuProbeAllLabel = "…"
+                        scope.launch {
+                            val res = com.mlmvpn.scanner.utils.MtuProbe.measureAll { host, mtu ->
+                                mtuProbeAllLabel = "$host: $mtu"
+                            }
+                            mtuProbeAllResults = res
+                            mtuProbingAll = false
+                        }
+                    },
+                )
+                val validAll = mtuProbeAllResults.filter { it.inner != null }
+                if (validAll.isNotEmpty() && !mtuProbingAll) {
+                    Separator()
+                    SettingsActionRow(
+                        label = stringResource(R.string.vpn_mtu_batch_apply_all, validAll.size),
+                        icon = Icons.Default.Check,
+                        tint = Ios.Blue,
+                        labelColor = Ios.Label,
+                        onClick = {
+                            val ns = com.mlmvpn.scanner.utils.NetworkSettings
+                            validAll.forEach { r ->
+                                val v = (r.inner ?: return@forEach).coerceIn(ns.MIN_MTU, ns.MAX_MTU)
+                                ns.setMethodMtu(context, r.method, v)
+                                mtuText[r.method.id] = v.toString()
+                            }
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.vpn_mtu_batch_applied, validAll.size),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                    )
+                }
+            }
+            SettingsFooter(
+                if (mtuProbeAllResults.isEmpty()) stringResource(R.string.vpn_mtu_batch_footer)
+                else {
+                    val okCount = mtuProbeAllResults.count { it.inner != null }
+                    val failCount = mtuProbeAllResults.size - okCount
+                    stringResource(R.string.vpn_mtu_batch_done, okCount, failCount)
+                }
+            )
             SettingsSectionHeader(stringResource(R.string.vpn_mtu_per_method))
             SettingsGroup {
                 com.mlmvpn.scanner.utils.NetworkSettings.Method.entries.forEachIndexed { i, m ->
                     if (i > 0) Separator()
                     // Resolved before the row: stringResource cannot be called from
                     // inside ifEmpty's lambda, which is not composable.
+                    val batchFound = mtuProbeAllResults.firstOrNull { it.method == m }
                     val shown = mtuText[m.id].orEmpty()
                     val fallback = stringResource(R.string.vpn_mtu_default_is, m.default)
+                    val displayVal = if (batchFound != null) {
+                        if (batchFound.inner != null) "⚡ ${batchFound.inner}" + (if (shown.isNotEmpty()) " (${shown})" else "")
+                        else "✕ ${shown.ifEmpty { fallback }}"
+                    } else shown.ifEmpty { fallback }
                     SettingsRow(
                         title = mtuMethodLabel(m),
                         icon = Icons.Default.Tune,
-                        tint = Ios.Blue,
-                        value = shown.ifEmpty { fallback },
+                        tint = if (batchFound?.inner != null) Ios.Green else Ios.Blue,
+                        value = displayVal,
                         onClick = { push(MTU_ROUTE + m.id) },
                     )
                 }
